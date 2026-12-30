@@ -1,0 +1,11 @@
+# robots.txt - RKS Mystery World
+# https://rksmysteryworld.example.com
+
+User-agent: *
+Allow: /
+Disallow: /api/
+
+# Give the crawlers the canonical host
+Host: rksmysteryworld.example.com
+
+Sitemap: https://rksmysteryworld.example.com/sitemap.xml

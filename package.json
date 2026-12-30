@@ -1,0 +1,29 @@
+{
+  "name": "rks-mystery-world",
+  "version": "2.0.0",
+  "description": "RKS Mystery World - horror/mystery case-file site with a serverless AI investigator chatbot",
+  "main": "index.html",
+  "type": "module",
+  "scripts": {
+    "build": "npm run build:css",
+    "build:css": "tailwindcss -i src/input.css -o css/site.css --minify",
+    "watch:css": "tailwindcss -i src/input.css -o css/site.css --watch",
+    "dev": "npm run build:css && node tools/serve.mjs",
+    "start": "node tools/serve.mjs",
+    "test": "node tools/smoke-test.mjs",
+    "assets": "python tools/build-assets.py"
+  },
+  "keywords": [
+    "horror",
+    "mystery",
+    "static-site",
+    "ai-chatbot"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.3",
+    "jsdom": "^30.1.3",
+    "tailwindcss": "^4.3.3"
+  }
+}

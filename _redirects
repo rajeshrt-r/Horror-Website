@@ -1,0 +1,9 @@
+# _redirects - Netlify / Cloudflare Pages
+#
+# 1. The AI assistant endpoint must reach the serverless function.
+# 2. Everything else falls through to the single page app, which resolves
+#    clean URLs such as /case/blackwood-house with its own router.
+
+/api/chat     /.netlify/functions/chat     200
+/api/moderate /.netlify/functions/moderate 200
+/*            /index.html                  200

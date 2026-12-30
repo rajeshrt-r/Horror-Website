@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# build output is committed so the site can be deployed as-is;
+# the Tailwind sources in src/ must stay tracked so it can be rebuilt.
+
+# generated deploy folder
+dist/
+
+# pristine original site: kept locally as an audit reference only.
+# It contains the old phone numbers, so it must never be committed or deployed.
+_backup/
+
+# logs / os
+*.log
+.DS_Store
+Thumbs.db
+
+# local env files - never commit secrets
+.env
+.env.*
+!.env.example

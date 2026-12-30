@@ -1,0 +1,9 @@
+# Exclude development-only folders from the Vercel deployment.
+# NOTE: src/ and tools/ are kept so `npm run build:css` can run on deploy.
+_backup
+dist
+node_modules
+.vscode
+.git
+.gitignore
+package-lock.json

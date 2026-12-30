@@ -1,0 +1,1095 @@
+/* ============================================================
+   base.css — design tokens, reset, typography, layout, effects
+   Theme: editorial horror — near-black paper, bone ink, one
+   crimson accent. Restraint is what makes it feel professional.
+   ============================================================ */
+
+:root {
+  /* ---- palette -------------------------------------------------- */
+  --ink-950: #06060a;
+  --ink-900: #08080c;
+  --ink-850: #0b0b10;
+  --ink-800: #0f0f15;
+  --ink-750: #14141b;
+  --ink-700: #191920;
+  --bone: #ece7dd;
+  --bone-soft: #d7d1c6;
+  --muted: #a39b8e;
+  --faint: #7c7468;
+  --crimson: #a4161a;
+  --crimson-bright: #d21f24;
+  --crimson-text: #e0685f;
+  --crimson-wash: rgba(164, 22, 26, 0.12);
+  --line: rgba(236, 231, 221, 0.1);
+  --line-strong: rgba(236, 231, 221, 0.18);
+
+  /* ---- legacy variable names (inline styles / JS still use them) -- */
+  --bg-deep: var(--ink-950);
+  --bg-surface: var(--ink-850);
+  --bg-card: var(--ink-800);
+  --bg-card-hover: var(--ink-750);
+  --bg-input: var(--ink-900);
+  --accent: var(--crimson);
+  --accent-hover: var(--crimson-bright);
+  --accent-glow: rgba(164, 22, 26, 0.4);
+  --accent-dim: var(--crimson-wash);
+  --horror-green: #7fae8b;
+  --text-primary: var(--bone);
+  --text-muted: var(--muted);
+  --text-accent: var(--crimson-text);
+  --text-error: #e8898c;
+  --text-success: #8fbf9a;
+  --border: var(--line);
+  --border-accent: rgba(164, 22, 26, 0.5);
+  --border-focus: rgba(224, 104, 95, 0.85);
+  --border-error: #e8898c;
+  --border-success: rgba(143, 191, 154, 0.35);
+  --ash: var(--faint);
+  --measure: 67ch;
+
+  /* ---- type ------------------------------------------------------ */
+  --font-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+  --font-typewriter: var(--font-ui);
+  --font-syne: var(--font-display);
+
+  --radius: 2px;
+  --shell: 76rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 90px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  background-color: var(--ink-950);
+  background-image:
+    radial-gradient(70rem 34rem at 50% -12%, rgba(164, 22, 26, 0.1), transparent 62%),
+    radial-gradient(50rem 30rem at 92% 108%, rgba(96, 88, 120, 0.06), transparent 60%);
+  font-size: 1rem;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Paper grain. Very low opacity: texture you feel more than see. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+/* Vignette: focuses the eye toward the centre of the page. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, transparent 42%, rgba(0, 0, 0, 0.62) 100%);
+}
+
+main,
+header,
+footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- Typography ---------------------------------------------- */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  margin-top: 0;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.display-font,
+.syne {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-feature-settings: "zero" 1;
+}
+
+/* Small uppercase label that precedes every section. */
+.section-eyebrow,
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: var(--muted);
+  margin: 0 0 1.1rem;
+}
+
+.section-eyebrow::before,
+.eyebrow::before {
+  content: "";
+  width: 1.6rem;
+  height: 1px;
+  background: var(--crimson);
+  flex-shrink: 0;
+}
+
+.eyebrow--plain::before {
+  display: none;
+}
+
+/* Page title used by the section pages. */
+.page-title {
+  font-size: clamp(2.4rem, 1.6rem + 3vw, 3.9rem);
+  font-weight: 400;
+  color: var(--bone);
+  margin: 0 0 1.1rem;
+}
+
+.page-head {
+  padding: 3.2rem 0 2.4rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 2.6rem;
+}
+
+.page-head .lead {
+  margin-bottom: 0;
+}
+
+/* Second-level section heading (home + index pages). */
+.section-title {
+  font-size: clamp(1.9rem, 1.5rem + 1.8vw, 2.7rem);
+  font-weight: 500;
+}
+
+.rule {
+  width: 4rem;
+  height: 1px;
+  background: linear-gradient(90deg, var(--crimson), transparent);
+  border: 0;
+  margin: 1.6rem 0 2rem;
+}
+
+.lead {
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1.8;
+  max-width: var(--measure);
+}
+
+/* ---- Hero ----------------------------------------------------- */
+.hero {
+  display: grid;
+  gap: 3rem;
+  padding: 3.5rem 0 4.5rem;
+}
+
+@media (min-width: 60rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    align-items: center;
+    gap: 4.5rem;
+    padding: 5rem 0 5.5rem;
+  }
+}
+
+.hero-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.9rem, 1.5rem + 5.2vw, 5.4rem);
+  line-height: 0.97;
+  letter-spacing: -0.022em;
+  color: var(--bone);
+  margin: 0 0 1.9rem;
+}
+
+.hero-title em {
+  font-style: italic;
+  color: var(--crimson-text);
+}
+
+.hero-title .ghost {
+  color: rgba(236, 231, 221, 0.28);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-top: 2.2rem;
+}
+
+.hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.75rem;
+  margin: 3rem 0 0;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.hero-stats > div {
+  min-width: 5.5rem;
+}
+
+.stat-number {
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 1.6rem + 1.4vw, 2.9rem);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--bone);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.stat-label {
+  margin-top: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+/* Featured record panel on the right of the hero */
+.hero-feature {
+  position: relative;
+}
+
+.hero-feature-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin: 0 0 0.9rem;
+}
+
+.hero-feature-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.feature-card {
+  display: block;
+  position: relative;
+  padding: 1.9rem 1.9rem 1.7rem;
+  background:
+    linear-gradient(180deg, rgba(164, 22, 26, 0.07), transparent 55%),
+    var(--ink-850);
+  border: 1px solid var(--line-strong);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.3s, transform 0.3s, box-shadow 0.3s;
+}
+
+.feature-card::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 2.5rem;
+  height: 2px;
+  background: var(--crimson);
+}
+
+.feature-card:hover {
+  border-color: var(--border-accent);
+  transform: translateY(-3px);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.55);
+}
+
+.feature-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-bottom: 1.1rem;
+}
+
+.feature-card h2 {
+  font-size: clamp(1.55rem, 1.2rem + 1vw, 2rem);
+  font-weight: 400;
+  line-height: 1.12;
+  color: var(--bone);
+  margin: 0 0 0.9rem;
+}
+
+.feature-card p {
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.75;
+  margin: 0 0 1.4rem;
+}
+
+.feature-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--crimson-text);
+}
+
+.feature-card:hover .feature-link {
+  color: var(--bone);
+}
+
+/* ---- Cover cards (home section links) -------------------------- */
+.cover-grid {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+}
+
+.cover-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 2rem 1.75rem 1.6rem;
+  background: var(--ink-850);
+  border: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.3s, background 0.3s, transform 0.3s;
+  overflow: hidden;
+}
+
+.cover-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--crimson);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.35s ease;
+}
+
+.cover-card:hover {
+  background: var(--ink-800);
+  border-color: var(--line-strong);
+  transform: translateY(-2px);
+}
+
+.cover-card:hover::after {
+  transform: scaleY(1);
+}
+
+.cover-num {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.2em;
+  color: var(--crimson-text);
+  margin-bottom: 1.6rem;
+}
+
+.cover-card h3 {
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: var(--bone);
+  margin: 0 0 0.7rem;
+}
+
+.cover-card p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.75;
+  margin: 0 0 1.5rem;
+  flex: 1;
+}
+
+.cover-link {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--faint);
+  transition: color 0.2s;
+}
+
+.cover-card:hover .cover-link {
+  color: var(--crimson-text);
+}
+
+/* ---- Long-form reading typography ------------------------------ */
+.prose-body {
+  color: var(--bone-soft);
+  font-size: 1.0625rem;
+  line-height: 1.85;
+  max-width: var(--measure);
+}
+
+.prose-body > p:first-of-type::first-letter {
+  float: left;
+  font-family: var(--font-display);
+  font-size: 3.6em;
+  line-height: 0.82;
+  padding: 0.1em 0.12em 0 0;
+  color: var(--crimson-text);
+}
+
+.prose-body p {
+  margin: 0 0 1.3rem;
+}
+
+.prose-body ul,
+.prose-body ol {
+  margin: 0 0 1.5rem;
+  padding-left: 1.15rem;
+  color: var(--bone-soft);
+}
+
+.prose-body li {
+  margin-bottom: 0.5rem;
+  padding-left: 0.25rem;
+}
+
+.prose-body li::marker {
+  color: var(--crimson-text);
+}
+
+.prose-body strong {
+  color: var(--bone);
+  font-weight: 600;
+}
+
+.prose-body em {
+  color: var(--bone);
+}
+
+.prose-body a {
+  color: var(--crimson-text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.prose-body a:hover {
+  color: var(--bone);
+}
+
+.prose-body blockquote {
+  margin: 2rem 0;
+  padding: 0.25rem 0 0.25rem 1.5rem;
+  border-left: 2px solid var(--crimson);
+  color: var(--bone-soft);
+  font-family: var(--font-display);
+  font-size: 1.28rem;
+  font-style: italic;
+  line-height: 1.6;
+}
+
+.prose-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.prose-body h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 1.3rem + 0.9vw, 2.05rem);
+  font-weight: 500;
+  color: var(--bone);
+  margin: 3.2rem 0 1rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+
+.prose-body h2::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 2.5rem;
+  height: 1px;
+  background: var(--crimson);
+}
+
+.prose-body h3 {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 500;
+  color: var(--bone);
+  margin: 2.2rem 0 0.7rem;
+}
+
+.prose-body h4 {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--crimson-text);
+  margin: 1.8rem 0 0.6rem;
+}
+
+.prose-body hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 2.8rem 0;
+}
+
+.prose-body code {
+  background: rgba(236, 231, 221, 0.06);
+  border: 1px solid var(--line);
+  color: var(--bone);
+  padding: 0.08rem 0.35rem;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+}
+
+.prose-body pre {
+  background: var(--ink-900);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 1.1rem 1.25rem;
+  margin: 1.6rem 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.75;
+  color: var(--bone-soft);
+}
+
+.prose-body pre code {
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 0;
+}
+
+.prose-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin: 1.75rem 0;
+  display: block;
+  overflow-x: auto;
+}
+
+.prose-body th {
+  text-align: left;
+  padding: 0.65rem 0.9rem;
+  background: var(--ink-850);
+  color: var(--bone);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 500;
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+
+.prose-body td {
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  vertical-align: top;
+}
+
+.prose-body tbody tr:hover {
+  background: rgba(236, 231, 221, 0.02);
+}
+
+/* ---- Logo ----------------------------------------------------- */
+.logo-text {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--bone);
+  text-transform: none;
+}
+
+.logo-mark {
+  border-radius: 2px;
+  object-fit: contain;
+  filter: grayscale(0.15) contrast(1.05) drop-shadow(0 0 10px rgba(164, 22, 26, 0.45));
+}
+
+/* ---- Scrollbar ------------------------------------------------ */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--ink-950);
+}
+::-webkit-scrollbar-thumb {
+  background: #2a2a33;
+  border: 2px solid var(--ink-950);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3d3d48;
+}
+
+::selection {
+  background: rgba(164, 22, 26, 0.4);
+  color: #fff;
+}
+
+/* ---- Focus (a11y) --------------------------------------------- */
+:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100000;
+  background: var(--bone);
+  color: var(--ink-950);
+  padding: 0.75rem 1.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+}
+
+/* ---- Atmospheric effects (off via "reduce effects") ------------ */
+#horror-atmosphere,
+.blood-drip-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.fog-particle {
+  position: fixed;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(148, 140, 160, 0.05), transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+  animation: fogDrift linear infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes fogDrift {
+  0% {
+    transform: translate3d(-100px, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 100px), -60px, 0);
+    opacity: 0;
+  }
+}
+
+.ember {
+  position: fixed;
+  bottom: -10px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  animation: emberRise ease-out forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes emberRise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(0, -100vh, 0) scale(0);
+    opacity: 0;
+  }
+}
+
+.blood-drip-layer > i {
+  display: block;
+  width: 1px;
+  background: linear-gradient(to bottom, rgba(120, 16, 20, 0.9), rgba(164, 22, 26, 0.5), transparent);
+  height: 0;
+  animation: topDrip 7s ease-in-out infinite;
+}
+
+@keyframes topDrip {
+  0% {
+    height: 0;
+    opacity: 0;
+  }
+  25% {
+    height: 18px;
+    opacity: 0.7;
+  }
+  70% {
+    height: 46px;
+    opacity: 0.5;
+  }
+  100% {
+    height: 70px;
+    opacity: 0;
+  }
+}
+
+@keyframes logoPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+.logo-pulse {
+  animation: logoPulse 6s ease-in-out infinite;
+}
+
+/* ============================================================
+   Atmospheric horror enhancements
+   ============================================================ */
+
+/* ---- Film grain overlay (more visible) --------------------- */
+body::before {
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+}
+
+/* ---- Crimson vignette pulse on hero ------------------------- */
+.hero-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(80, 0, 0, 0.15) 100%);
+  animation: vignettePulse 8s ease-in-out infinite;
+}
+
+@keyframes vignettePulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.6; }
+}
+
+/* ---- Typewriter reveal for case-file intro ------------------ */
+.typewriter {
+  overflow: hidden;
+  white-space: pre-wrap;
+  border-right: 2px solid var(--crimson);
+  animation: typing 4s steps(80, end), blink 0.75s step-end infinite;
+}
+
+@keyframes typing {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+@keyframes blink {
+  0%, 50% { border-color: var(--crimson); }
+  51%, 100% { border-color: transparent; }
+}
+
+/* ---- Flickering text effect -------------------------------- */
+.flicker {
+  animation: textFlicker 3s linear infinite;
+}
+
+@keyframes textFlicker {
+  0%, 100% { opacity: 1; }
+  3% { opacity: 0.85; }
+  6% { opacity: 1; }
+  12% { opacity: 0.9; }
+  15% { opacity: 1; }
+  25% { opacity: 0.95; }
+  28% { opacity: 1; }
+  45% { opacity: 0.88; }
+  48% { opacity: 1; }
+  60% { opacity: 0.92; }
+  63% { opacity: 1; }
+  75% { opacity: 0.85; }
+  78% { opacity: 1; }
+  90% { opacity: 0.9; }
+  93% { opacity: 1; }
+}
+
+/* ---- Heartbeat pulse on chat FAB ---------------------------- */
+.chat-fab .fab-pulse {
+  animation: fabPulse 2.5s ease-in-out infinite;
+}
+
+@keyframes fabPulse {
+  0%, 100% { transform: scale(1); opacity: 0.6; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+
+/* ---- Blood stain on hover for article cards ----------------- */
+.article-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  background: radial-gradient(circle at top right, rgba(164, 22, 26, 0.3), transparent 70%);
+  transition: width 0.4s ease, height 0.4s ease;
+  pointer-events: none;
+}
+
+.article-card:hover::before {
+  width: 120px;
+  height: 120px;
+}
+
+/* ---- OAuth buttons (same color for all providers) ---------- */
+.btn-oauth,
+.btn-oauth-google,
+.btn-oauth-apple {
+  background: var(--ink-900) !important;
+  color: var(--bone) !important;
+  border-color: var(--line) !important;
+}
+
+.btn-oauth:hover:not(:disabled),
+.btn-oauth-google:hover:not(:disabled),
+.btn-oauth-apple:hover:not(:disabled) {
+  background: var(--ink-850) !important;
+  border-color: var(--crimson) !important;
+}
+
+/* ---- OAuth buttons (same color for all providers) ---------- */
+.btn-oauth,
+.btn-oauth-google,
+.btn-oauth-apple {
+  background: var(--ink-900) !important;
+  color: var(--bone) !important;
+  border-color: var(--line) !important;
+}
+
+.btn-oauth:hover:not(:disabled),
+.btn-oauth-google:hover:not(:disabled),
+.btn-oauth-apple:hover:not(:disabled) {
+  background: var(--ink-850) !important;
+  border-color: var(--crimson) !important;
+}
+
+/* ---- Light mode overrides ------------------------------------- */
+html.light {
+  --ink-950: #f5f0e8;
+  --ink-900: #faf6ee;
+  --ink-850: #f0ebe0;
+  --ink-800: #e8e2d6;
+  --ink-750: #ddd6c8;
+  --ink-700: #d0c8b8;
+  --bone: #1a1410;
+  --bone-soft: #2a2218;
+  --muted: #5a5040;
+  --faint: #8a7e6a;
+  --crimson: #8b1a1e;
+  --crimson-bright: #a4161a;
+  --crimson-text: #6b1014;
+  --crimson-wash: rgba(139, 26, 30, 0.08);
+  --line: rgba(26, 20, 16, 0.12);
+  --line-strong: rgba(26, 20, 16, 0.2);
+  --accent-glow: rgba(139, 26, 30, 0.25);
+  --text-primary: var(--bone);
+  --text-muted: var(--muted);
+  --text-accent: var(--crimson-text);
+  --border: var(--line);
+  --border-accent: rgba(139, 26, 30, 0.4);
+  --border-focus: rgba(107, 16, 20, 0.6);
+  --ash: var(--faint);
+}
+
+html.light body {
+  background-color: var(--ink-950);
+  background-image:
+    radial-gradient(70rem 34rem at 50% -12%, rgba(139, 26, 30, 0.06), transparent 62%),
+    radial-gradient(50rem 30rem at 92% 108%, rgba(96, 88, 120, 0.04), transparent 60%);
+}
+
+html.light body::before {
+  opacity: 0.03;
+  mix-blend-mode: multiply;
+}
+
+html.light body::after {
+  background: radial-gradient(ellipse at 50% 40%, transparent 50%, rgba(0, 0, 0, 0.15) 100%);
+}
+
+html.light .hero-vignette {
+  background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(80, 0, 0, 0.06) 100%);
+}
+
+html.light .logo-mark {
+  filter: grayscale(0.05) contrast(1.05) drop-shadow(0 0 8px rgba(139, 26, 30, 0.3));
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: var(--ink-950);
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: #c0b8a8;
+  border: 2px solid var(--ink-950);
+}
+
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #a89e8e;
+}
+
+html.light ::selection {
+  background: rgba(139, 26, 30, 0.25);
+  color: var(--ink-950);
+}
+
+html.light .fog-particle {
+  background: radial-gradient(circle, rgba(100, 90, 80, 0.04), transparent 70%);
+}
+
+html.light .ember {
+  background: #8b1a1e;
+  box-shadow: 0 0 6px rgba(139, 26, 30, 0.4);
+}
+
+/* ---- Reduce-effects overrides for new effects --------------- */
+.reduce-effects .hero-vignette,
+.reduce-effects .flicker {
+  animation: none !important;
+}
+
+.reduce-effects .flicker {
+  opacity: 1 !important;
+}
+
+.reduce-effects .typewriter {
+  animation: none !important;
+  border-right: none !important;
+  width: auto !important;
+}
+
+.reduce-effects .chat-fab .fab-pulse {
+  animation: none !important;
+}
+
+.reduce-effects .article-card::before {
+  display: none !important;
+}
+
+.reduce-effects body::before {
+  opacity: 0.03;
+}
+
+.reduce-effects .logo-pulse,
+.reduce-effects .cursor-blink,
+.reduce-effects .chat-fab .fab-pulse {
+  animation: none !important;
+}
+
+/* ---- prefers-reduced-motion ------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .fog-particle,
+  .ember,
+  .blood-drip-layer {
+    display: none !important;
+  }
+}
+
+/* ---- Reading progress ------------------------------------------ */
+#readingProgress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0%;
+  height: 2px;
+  background: linear-gradient(90deg, #6d1013, var(--crimson), var(--crimson-bright));
+  z-index: 9999;
+  transition: width 0.1s linear;
+}
+
+/* ---- Utility --------------------------------------------------- */
+.section-divider {
+  height: 1px;
+  border: 0;
+  background: linear-gradient(90deg, transparent, var(--line-strong), transparent);
+  margin: 3.5rem 0;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+[hidden] {
+  display: none !important;
+}

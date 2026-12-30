@@ -1,0 +1,48 @@
+/* ============================================================
+   RKS Mystery World — compiled stylesheet entry
+   Run:  npm run build:css
+   Out:  css/site.css  (minified, shipped)
+
+   Layer order: theme tokens -> base (reset/type/hero) ->
+   components (chrome/forms/cards) -> article -> chat
+   ============================================================ */
+
+@import "tailwindcss";
+
+@source "../index.html";
+@source "../404.html";
+@source "../js/**/*.js";
+@source inline("oauth-buttons btn-oauth btn-oauth-google btn-oauth-apple oauth-divider oauth-icon login-card login-header login-logo login-tagline login-form login-footer login-notice login-features");
+
+/* Theme tokens exposed as Tailwind utilities (bg-void, text-bone ...) */
+@theme {
+  --color-void: #06060a;
+  --color-surface: #0b0b10;
+  --color-card: #0f0f15;
+  --color-card-hover: #14141b;
+  --color-input: #08080c;
+  --color-blood: #a4161a;
+  --color-blood-hover: #d21f24;
+  --color-blood-dim: rgba(164, 22, 26, 0.12);
+  --color-bone: #ece7dd;
+  --color-ink: #d7d1c6;
+  --color-ink-muted: #a39b8e;
+  --color-ash: #7c7468;
+  --color-toxic: #8fbf9a;
+  --color-amber-glow: #cfae74;
+
+  --font-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  --font-typewriter: "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-syne: "Cormorant Garamond", Georgia, serif;
+
+  --radius-card: 2px;
+}
+
+@import "./css/base.css" layer(components);
+@import "./css/components.css" layer(components);
+@import "./css/article.css" layer(components);
+@import "./css/chat.css" layer(components);
+@import "./css/dashboard.css" layer(components);

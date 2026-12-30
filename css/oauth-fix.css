@@ -1,0 +1,15 @@
+/* OAuth buttons - same color for all providers (not purged by Tailwind) */
+.btn-oauth,
+.btn-oauth-google,
+.btn-oauth-apple {
+  background: var(--ink-900) !important;
+  color: var(--bone) !important;
+  border-color: var(--line) !important;
+}
+
+.btn-oauth:hover:not(:disabled),
+.btn-oauth-google:hover:not(:disabled),
+.btn-oauth-apple:hover:not(:disabled) {
+  background: var(--ink-850) !important;
+  border-color: var(--crimson) !important;
+}
