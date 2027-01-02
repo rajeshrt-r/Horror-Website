@@ -54,7 +54,8 @@
   "statuses": [
     { "id": "open", "label": "Open", "icon": "🟡" },
     { "id": "unsolved", "label": "Unsolved", "icon": "🔴" },
-    { "id": "debunked", "label": "Debunked", "icon": "⚪" }
+    { "id": "debunked", "label": "Debunked", "icon": "⚪" },
+    { "id": "fictional", "label": "Fictional", "icon": "📖" }
   ],
   "articles": [
     {
@@ -76,7 +77,14 @@
       "contentWarning": true,
       "featured": true,
       "bodyFile": "data/articles/blackwood-house.md",
-      "related": ["broadcast", "village", "seven-mysteries"]
+      "related": ["broadcast", "village", "seven-mysteries"],
+      "fictional": true,
+      "sources": [
+        "RKS Archive — Case File RKS-001, original intake notes",
+        "Blackwood county police index, entries 14–19 Nov 1953 (restricted)",
+        "Witness statement of Mrs. Aldiss, recorded 16 Nov 1953",
+        "Marguerite Harwood's diary, final entry 8 Nov 1953"
+      ]
     },
     {
       "id": "photograph",
@@ -97,7 +105,14 @@
       "contentWarning": false,
       "featured": true,
       "bodyFile": "data/articles/photograph.md",
-      "related": ["the-room", "seven-mysteries", "broadcast"]
+      "related": ["the-room", "seven-mysteries", "broadcast"],
+      "fictional": true,
+      "sources": [
+        "RKS Archive — photographic negative RKS-002-N1",
+        "Police property disposal record, 4 Jun 1997",
+        "Forensic imaging report, 2011 (archived)",
+        "Retired archivist's accession notes, 2011"
+      ]
     },
     {
       "id": "broadcast",
@@ -118,7 +133,14 @@
       "contentWarning": false,
       "featured": true,
       "bodyFile": "data/articles/midnight-broadcast.md",
-      "related": ["blackwood", "seven-mysteries", "photograph"]
+      "related": ["blackwood", "seven-mysteries", "photograph"],
+      "fictional": true,
+      "sources": [
+        "RKS Archive — signal log RKS-003",
+        "Receiving station deployment order, Mar 1988",
+        "Time-stamped transmission transcripts, nights 1–3",
+        "Transmitter recovery report (equipment only)"
+      ]
     },
     {
       "id": "the-room",
@@ -139,7 +161,14 @@
       "contentWarning": false,
       "featured": true,
       "bodyFile": "data/articles/the-room.md",
-      "related": ["photograph", "blackwood", "village"]
+      "related": ["photograph", "blackwood", "village"],
+      "fictional": true,
+      "sources": [
+        "Bellweather Arms guest ledger, 1891–1973",
+        "Albert Hines letter, 1971",
+        "Ronald Skeele measured survey notes, 1971",
+        "Margaret Doyle recorded testimony, 1968"
+      ]
     },
     {
       "id": "seven-mysteries",
@@ -160,7 +189,13 @@
       "contentWarning": true,
       "featured": true,
       "bodyFile": "data/articles/seven-mysteries.md",
-      "related": ["blackwood", "village", "broadcast"]
+      "related": ["blackwood", "village", "broadcast"],
+      "fictional": true,
+      "sources": [
+        "Compiled from seven individual archive files",
+        "RKS Archive — unsolved index, entries 001–007",
+        "Contributor field notes, 2024 roundup"
+      ]
     },
     {
       "id": "village",
@@ -181,7 +216,14 @@
       "contentWarning": true,
       "featured": true,
       "bodyFile": "data/articles/abandoned-village.md",
-      "related": ["blackwood", "seven-mysteries", "the-room"]
+      "related": ["blackwood", "seven-mysteries", "the-room"],
+      "fictional": true,
+      "sources": [
+        "Kettleby Hollow police report (single page), Apr 1957",
+        "Chapel register, margin note 9 Apr 1957",
+        "County surveyor photographs, 9 Apr 1957",
+        "Farm labourer testimony, recorded 1957"
+      ]
     }
   ]
 }

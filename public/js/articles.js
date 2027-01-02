@@ -7,8 +7,8 @@
  * paint small and lets an editor rewrite a case body without touching JSON.
  */
 
-import { $, $$, el, escapeHtml, mdToHtml, highlightMatch, formatDate, readingTime, copyToClipboard, safeUrl } from "./utils.js";
-import { SITE } from "./config.js";
+import { $, $$, el, mdToHtml, highlightMatch, formatDate, readingTime, copyToClipboard, safeUrl } from "./utils.js";
+import { SITE, siteBase } from "./config.js";
 
 const INDEX_URL = "/data/articles.json";
 
@@ -115,6 +115,7 @@ function searchableText(article) {
     (article.tags || []).join(" "),
     (article.badges || []).join(" "),
     article.caseRef,
+    article.fictional ? "fictional" : "",
   ]
     .filter(Boolean)
     .join(" ")
@@ -150,7 +151,10 @@ export function queryArticles({ query = "", category = "all", status = "all", ta
   let list = getArticles().slice();
 
   if (category && category !== "all") list = list.filter((a) => a.category === category);
-  if (status && status !== "all") list = list.filter((a) => a.status === status);
+  // "fictional" is a cross-cutting classification, not a narrative status:
+  // it filters on the article's fictional flag rather than a.status.
+  if (status === "fictional") list = list.filter((a) => a.fictional === true);
+  else if (status && status !== "all") list = list.filter((a) => a.status === status);
   if (tag && tag !== "all") list = list.filter((a) => (a.tags || []).includes(tag));
 
   const q = String(query || "").trim();
@@ -210,7 +214,10 @@ export function renderArticleCard(article) {
 
   const index = el("div", { class: "card-index" }, [
     el("span", { text: `Case File #${String(article.caseNumber).padStart(3, "0")}` }),
-    el("span", { class: `badge badge-status-${article.status}`, text: status.label }),
+    el("span", {}, [
+      article.fictional ? el("span", { class: "badge badge-fictional", text: "Fictional" }) : null,
+      el("span", { class: `badge badge-status-${article.status}`, text: status.label }),
+    ]),
   ]);
 
   const tags = el(
@@ -231,8 +238,33 @@ export function renderArticleCard(article) {
   return card;
 }
 
+const GRID_PAGE_SIZE = 12;
+
+/** Previous / next pager shown only when a grid has multiple pages. */
+function renderPager(total, page, totalPages, go) {
+  return el("nav", { class: "grid-pager", "aria-label": "Pagination" }, [
+    el("span", { class: "pager-info", text: `${total} files · page ${page} of ${totalPages}` }),
+    el("div", { class: "pager-controls" }, [
+      el("button", {
+        class: "btn-outline btn-sm",
+        type: "button",
+        text: "← Newer",
+        disabled: page <= 1,
+        onclick: () => go(page - 1),
+      }),
+      el("button", {
+        class: "btn-outline btn-sm",
+        type: "button",
+        text: "Older →",
+        disabled: page >= totalPages,
+        onclick: () => go(page + 1),
+      }),
+    ]),
+  ]);
+}
+
 /** Render the case-file grid into a container. */
-export function renderArticleGrid(container, filters = {}) {
+export function renderArticleGrid(container, filters = {}, page = 1) {
   if (!container) return [];
   const results = queryArticles(filters);
   container.textContent = "";
@@ -251,9 +283,24 @@ export function renderArticleGrid(container, filters = {}) {
     return results;
   }
 
+  const totalPages = Math.max(1, Math.ceil(results.length / GRID_PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const visible =
+    results.length > GRID_PAGE_SIZE
+      ? results.slice((safePage - 1) * GRID_PAGE_SIZE, safePage * GRID_PAGE_SIZE)
+      : results;
+
   const grid = el("div", { class: "article-grid" });
-  results.forEach((article) => grid.append(renderArticleCard(article)));
+  visible.forEach((article) => grid.append(renderArticleCard(article)));
   container.append(grid);
+
+  if (totalPages > 1) {
+    container.append(
+      renderPager(results.length, safePage, totalPages, (p) =>
+        renderArticleGrid(container, filters, p)
+      )
+    );
+  }
   return results;
 }
 
@@ -263,14 +310,20 @@ export function renderArticleGrid(container, filters = {}) {
 
 function buildToc(markdown) {
   const headings = [];
+  const usedIds = new Set();
   const re = /^(#{2,3})\s+(.+)$/gm;
   let match;
   while ((match = re.exec(markdown)) !== null) {
     const text = match[2].trim();
-    const id = `sec-${text
+    let id = `sec-${text
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")}`;
+    // two headings can slugify to the same id - keep them unique
+    let n = 2;
+    const base = id;
+    while (usedIds.has(id)) id = `${base}-${n++}`;
+    usedIds.add(id);
     headings.push({ level: match[1].length, text, id });
   }
   return headings;
@@ -279,6 +332,36 @@ function buildToc(markdown) {
 function infoboxRow(label, value) {
   if (!value) return null;
   return [el("dt", { text: label }), el("dd", { text: value })];
+}
+
+/** Infobox row whose value is a DOM node (links, lists) instead of text. */
+function infoboxNodeRow(label, node) {
+  if (!node) return null;
+  return [el("dt", { text: label }), el("dd", {}, [node])];
+}
+
+/** Pick related case files: explicit `related` ids first, then same-section
+ *  and shared-tag matches, so every file always has cross-links. */
+function relatedArticles(article, limit = 4) {
+  const picked = [];
+  const seen = new Set([article.id]);
+  const push = (a) => {
+    if (a && !seen.has(a.id) && picked.length < limit) {
+      seen.add(a.id);
+      picked.push(a);
+    }
+  };
+
+  (article.related || []).forEach((id) => push(getArticleById(id)));
+  getArticles()
+    .filter((a) => a.category === article.category)
+    .forEach(push);
+  const tags = new Set(article.tags || []);
+  getArticles()
+    .filter((a) => (a.tags || []).some((t) => tags.has(t)))
+    .forEach(push);
+
+  return picked;
 }
 
 export async function renderCaseFile(slug, mount) {
@@ -350,6 +433,20 @@ export async function renderCaseFile(slug, mount) {
     );
   }
 
+  /* --- fictional label --- */
+  if (article.fictional) {
+    mount.append(
+      el("div", { class: "fictional-banner", role: "note" }, [
+        el("span", { text: "F", "aria-hidden": "true" }),
+        el("p", {
+          style: "margin:0",
+          text:
+            "Fictional case file. This story is invented for the archive — it is not a real documented event, and none of the people, places or records described actually exist.",
+        }),
+      ])
+    );
+  }
+
   /* --- layout --- */
   const infobox = el("aside", { class: "case-infobox" });
   const body = el("div", { class: "case-body prose-body" });
@@ -357,13 +454,36 @@ export async function renderCaseFile(slug, mount) {
   mount.append(header, layout);
 
   const list = el("dl", { class: "infobox-list" });
+  const sectionNode = category
+    ? el("a", { href: category.path || `/${article.category}`, text: category.label })
+    : null;
+  const sources = Array.isArray(article.sources) ? article.sources.filter(Boolean) : [];
+  const sourcesNode = sources.length
+    ? el(
+        "ul",
+        { class: "infobox-sources" },
+        sources.map((s) => {
+          const url = safeUrl(s);
+          const external = url && /^https?:\/\//i.test(url);
+          return el("li", {}, [
+            external
+              ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: s })
+              : el("span", { text: s }),
+          ]);
+        })
+      )
+    : null;
+
   [
+    infoboxRow("Title", article.title),
     infoboxRow("Case ref", article.caseRef),
     infoboxRow("Status", status.label),
-    infoboxRow("Section", category ? category.label : article.categoryLabel || ""),
+    infoboxRow("Classification", article.fictional ? "Fictional" : "Documented"),
+    infoboxNodeRow("Section", sectionNode),
     infoboxRow("Location", article.location),
     infoboxRow("Date", formatDate(article.date)),
     infoboxRow("Filed by", article.author),
+    infoboxNodeRow("Sources", sourcesNode),
   ]
     .filter(Boolean)
     .forEach((row) => list.append(...row));
@@ -398,7 +518,7 @@ export async function renderCaseFile(slug, mount) {
         el("div", { class: "empty-title", text: "Case File Unavailable" }),
         el("p", {
           class: "empty-text",
-          text: `The body of this case file could not be loaded (${escapeHtml(err.message)}). Please try again.`,
+          text: `The body of this case file could not be loaded (${err.message}). Please try again.`,
         }),
       ])
     );
@@ -427,15 +547,16 @@ export async function renderCaseFile(slug, mount) {
   }
 
   /* --- tags --- */
+  // Real links (not dead buttons) so they work with the keyboard and the
+  // SPA router intercepts them like any other internal navigation.
   const tagRow = el("div", { class: "case-tags" }, [
     el("span", { class: "tags-label", text: "Tags" }),
     ...(article.tags || []).map((t) =>
-      el("button", {
+      el("a", {
         class: "tag-pill tag-btn",
-        type: "button",
+        href: `/articles?tag=${encodeURIComponent(t)}`,
         "data-tag": t,
         text: t,
-        "aria-label": `Filter by tag ${t}`,
       })
     ),
   ]);
@@ -447,7 +568,7 @@ export async function renderCaseFile(slug, mount) {
     el("a", {
       class: "share-btn",
       href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(
-        SITE.url + articlePath(article)
+        siteBase() + articlePath(article)
       )}`,
       target: "_blank",
       rel: "noopener noreferrer",
@@ -456,7 +577,7 @@ export async function renderCaseFile(slug, mount) {
     el("a", {
       class: "share-btn",
       href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
-        SITE.url + articlePath(article)
+        siteBase() + articlePath(article)
       )}`,
       target: "_blank",
       rel: "noopener noreferrer",
@@ -505,9 +626,7 @@ export async function renderCaseFile(slug, mount) {
   if (pager.children.length) mount.append(pager);
 
   /* --- related --- */
-  const related = (article.related || [])
-    .map((id) => getArticleById(id))
-    .filter(Boolean);
+  const related = relatedArticles(article);
 
   if (related.length) {
     const relatedSection = el("section", { class: "case-related" }, [
@@ -527,13 +646,21 @@ export async function renderCaseFile(slug, mount) {
 export function applyArticleMeta(article) {
   if (!article) return;
   const title = `${article.title} | ${SITE.name}`;
-  const url = SITE.url + articlePath(article);
+  const url = siteBase() + articlePath(article);
 
   document.title = title;
 
+  // Upsert: create the tag when the static HTML does not ship it
+  // (og:url, twitter:url, article:* are only needed on case pages).
   const setMeta = (selector, value, attr = "content") => {
-    const node = document.querySelector(selector);
-    if (node) node.setAttribute(attr, value);
+    let node = document.querySelector(selector);
+    if (!node) {
+      const m = selector.match(/^(meta)\[(name|property)="([^"]+)"\]$/);
+      if (!m) return;
+      node = el("meta", { [m[2]]: m[3] });
+      document.head.append(node);
+    }
+    node.setAttribute(attr, value);
   };
 
   setMeta('meta[name="description"]', article.summary);
@@ -544,6 +671,9 @@ export function applyArticleMeta(article) {
   setMeta('meta[name="twitter:title"]', title);
   setMeta('meta[name="twitter:description"]', article.summary);
   setMeta('meta[name="twitter:url"]', url);
+  setMeta('meta[property="article:published_time"]', article.date);
+  setMeta('meta[property="article:section"]', article.categoryLabel || article.category);
+  setMeta('meta[property="og:image:alt"]', `${article.title} — ${SITE.name}`);
 
   let canonical = document.querySelector('link[rel="canonical"]');
   if (!canonical) {
@@ -568,10 +698,12 @@ export function applyArticleMeta(article) {
     publisher: {
       "@type": "Organization",
       name: SITE.name,
-      url: SITE.url,
+      url: siteBase(),
     },
     mainEntityOfPage: url,
     keywords: (article.tags || []).join(", "),
+    inLanguage: SITE.locale || "en",
+    image: `${siteBase()}/assets/social/og-cover.png`,
     isAccessibleForFree: true,
   });
 }
@@ -582,35 +714,81 @@ export function applySectionMeta(section) {
   document.title = title;
 
   const setMeta = (selector, value) => {
-    const node = document.querySelector(selector);
-    if (node) node.setAttribute("content", value);
+    let node = document.querySelector(selector);
+    if (!node) {
+      const m = selector.match(/^(meta)\[(name|property)="([^"]+)"\]$/);
+      if (!m) return;
+      node = el("meta", { [m[2]]: m[3] });
+      document.head.append(node);
+    }
+    node.setAttribute("content", value);
   };
 
+  const pageUrl = siteBase() + section.path;
   setMeta('meta[name="description"]', section.description || SITE.description);
   setMeta('meta[property="og:title"]', title);
   setMeta('meta[property="og:description"]', section.description || SITE.description);
   setMeta('meta[property="og:type"]', "website");
+  setMeta('meta[property="og:url"]', pageUrl);
   setMeta('meta[name="twitter:title"]', title);
   setMeta('meta[name="twitter:description"]', section.description || SITE.description);
+  setMeta('meta[name="twitter:url"]', pageUrl);
 
   let canonical = document.querySelector('link[rel="canonical"]');
   if (!canonical) {
     canonical = el("link", { rel: "canonical" });
     document.head.append(canonical);
   }
-  canonical.setAttribute("href", SITE.url + section.path);
+  canonical.setAttribute("href", pageUrl);
 
   const schema = document.querySelector('script[data-rks="article-schema"]');
   if (schema) schema.remove();
+
+  // article:* tags only make sense on case pages - drop stale ones
+  $$("meta[property^='article:']").forEach((n) => n.remove());
+  setMeta('meta[property="og:image:alt"]', `${SITE.name} archive cover`);
 }
 
 /* ------------------------------------------------------------------ *
- * Header search suggestions
+ * Site-wide search suggestions
+ *
+ * suggestArticles() only knows case files. The home-page search bar
+ * should find "anything on the website", so suggestSite() merges in the
+ * archive sections (About, Unsolved, Paranormal, Dark Archives, Case
+ * Files) scored the same way.
  * ------------------------------------------------------------------ */
 
-export function initSearchBox() {
-  const input = $("#headerSearchInput");
-  const panel = $("#searchSuggestions");
+export function suggestSite(query, limit = 6) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return [];
+
+  const items = [];
+
+  getSections().forEach((s) => {
+    const title = String(s.title || "").toLowerCase();
+    const desc = String(s.description || "").toLowerCase();
+    let score = 0;
+    if (title.includes(q)) score += 10;
+    if (title.startsWith(q)) score += 6;
+    if (desc.includes(q)) score += 2;
+    if (score > 0) items.push({ kind: "section", section: s, score });
+  });
+
+  getArticles().forEach((a) => {
+    const score = scoreArticle(a, q);
+    if (score > 0) items.push({ kind: "case", article: a, score });
+  });
+
+  return items.sort((x, y) => y.score - x.score).slice(0, limit);
+}
+
+/* ------------------------------------------------------------------ *
+ * Search box suggestions (header + home page)
+ * ------------------------------------------------------------------ */
+
+export function initSearchBox(inputSel = "#headerSearchInput", panelSel = "#searchSuggestions") {
+  const input = $(inputSel);
+  const panel = $(panelSel);
   if (!input || !panel) return;
 
   const render = () => {
@@ -618,20 +796,45 @@ export function initSearchBox() {
     panel.textContent = "";
     if (!q) {
       panel.hidden = true;
+      input.setAttribute("aria-expanded", "false");
       return;
     }
-    const results = suggestArticles(q, 6);
+    const results = suggestSite(q, 6);
     if (!results.length) {
       panel.append(
         el("div", { class: "suggestion-item", style: "cursor:default" }, [
-          el("span", { text: "No matching case file" }),
+          el("span", { text: "Nothing matches that search" }),
         ])
       );
     } else {
-      results.forEach((article) => {
+      results.forEach((hit) => {
+        if (hit.kind === "section") {
+          const s = hit.section;
+          const item = el(
+            "a",
+            { class: "suggestion-item", href: s.path, role: "option" },
+            [
+              el("span", { text: "§", "aria-hidden": "true" }),
+              el("span", {}, [
+                el("strong", {
+                  html: highlightMatch(s.title, q),
+                  style: "display:block;font-size:0.85rem",
+                }),
+                el("span", {
+                  text: "Site section",
+                  style: "font-size:0.7rem;color:var(--ash);font-family:var(--font-mono)",
+                }),
+              ]),
+            ]
+          );
+          panel.append(item);
+          return;
+        }
+
+        const article = hit.article;
         const item = el(
-          "button",
-          { class: "suggestion-item", type: "button", role: "option" },
+          "a",
+          { class: "suggestion-item", href: articlePath(article), role: "option" },
           [
             el("span", { text: "▣", "aria-hidden": "true" }),
             el("span", {}, [
@@ -646,11 +849,6 @@ export function initSearchBox() {
             ]),
           ]
         );
-        item.addEventListener("click", () => {
-          panel.hidden = true;
-          input.value = "";
-          window.location.href = articlePath(article);
-        });
         panel.append(item);
       });
       panel.append(
@@ -663,26 +861,54 @@ export function initSearchBox() {
       );
     }
     panel.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  };
+
+  const closePanel = () => {
+    panel.hidden = true;
+    input.setAttribute("aria-expanded", "false");
   };
 
   input.addEventListener("input", render);
   input.addEventListener("focus", render);
   input.addEventListener("keydown", (e) => {
+    const items = $$(".suggestion-item", panel);
+    const active = items.findIndex((n) => n === document.activeElement);
+
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (panel.hidden || !items.length) return;
+      const next =
+        e.key === "ArrowDown"
+          ? (active + 1) % items.length
+          : (active - 1 + items.length) % items.length;
+      items[next].focus();
+      return;
+    }
     if (e.key === "Escape") {
-      panel.hidden = true;
+      closePanel();
       input.blur();
     }
     if (e.key === "Enter") {
       e.preventDefault();
       const q = input.value.trim();
       if (q) {
-        panel.hidden = true;
-        window.location.href = `/articles?q=${encodeURIComponent(q)}`;
+        closePanel();
+        // SPA navigation - a full reload would lose chat/history state.
+        import("./router.js").then(({ navigate }) =>
+          navigate(`/articles?q=${encodeURIComponent(q)}`)
+        );
       }
     }
   });
 
+  // suggestion items are buttons/links: Enter/Space already activate them.
+  // Tabbing away closes the panel.
+  panel.addEventListener("focusout", (e) => {
+    if (!panel.contains(e.relatedTarget) && e.relatedTarget !== input) closePanel();
+  });
+
   document.addEventListener("click", (e) => {
-    if (!panel.contains(e.target) && e.target !== input) panel.hidden = true;
+    if (!panel.contains(e.target) && e.target !== input) closePanel();
   });
 }

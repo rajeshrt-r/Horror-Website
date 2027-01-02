@@ -9,7 +9,7 @@
  *   - legacy hash URLs are handled client side by js/router.js
  *   - /api/chat serves a MOCK streaming answer by default so the chat UI
  *     can be tested without an API key. Set MOCK_AI=0 to disable it.
- *     The real endpoint only exists on Vercel / Netlify / Cloudflare.
+ *     The real endpoint only exists on Netlify (netlify/functions/).
  */
 
 import http from "node:http";
@@ -17,7 +17,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const ROOT = resolve(fileURLToPath(new URL("../public", import.meta.url)));
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || "127.0.0.1";
 
@@ -78,7 +78,7 @@ function mockChat(req, res) {
       `You asked: \`${(lastUser && lastUser.content ? lastUser.content : "").slice(0, 80)}\``,
       "",
       "This answer is generated locally by the dev server so you can see the " +
-        "streaming UI working. Deploy to Vercel, Netlify or Cloudflare and set " +
+        "streaming UI working. Deploy to Netlify and set " +
         "`ANTHROPIC_API_KEY` to get real Claude responses.",
       "",
       "- Case files live at `/articles`",
@@ -126,7 +126,7 @@ const server = http.createServer((req, res) => {
         error: {
           code: "local_stub",
           message:
-            "The AI endpoint is not served by the local static server. Deploy to Vercel/Netlify/Cloudflare to get real answers.",
+            "The AI endpoint is not served by the local static server. Deploy to Netlify to get real answers.",
         },
       }),
       "application/json; charset=utf-8"

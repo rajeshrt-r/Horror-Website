@@ -74,6 +74,45 @@ CREATE POLICY "Author delete own pending" ON public.submissions
     FOR DELETE
     USING (auth.uid() = author_id AND status = 'pending');
 
+-- Moderators/admins can read every submission (review queue)
+CREATE POLICY "Moderators read all submissions" ON public.submissions
+    FOR SELECT
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.role IN ('moderator', 'admin')
+        )
+    );
+
+-- Moderators/admins can update any submission (approve / reject / edit status)
+CREATE POLICY "Moderators update submissions" ON public.submissions
+    FOR UPDATE
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.role IN ('moderator', 'admin')
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.role IN ('moderator', 'admin')
+        )
+    );
+
+-- Moderators/admins can delete any submission
+CREATE POLICY "Moderators delete submissions" ON public.submissions
+    FOR DELETE
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.role IN ('moderator', 'admin')
+        )
+    );
+
 -- Service role (backend) can do everything - for moderation
 CREATE POLICY "Service role full access" ON public.submissions
     FOR ALL

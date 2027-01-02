@@ -9,7 +9,7 @@ one small serverless function for the chat endpoint, no build step required to d
 
 ```bash
 npm install          # Tailwind CLI + jsdom (dev only)
-npm run dev          # builds css/site.css, serves http://127.0.0.1:4173
+npm run dev          # builds public/css/site.css, serves http://127.0.0.1:4173
 npm test             # 76-check headless smoke test (server must be running)
 ```
 
@@ -22,75 +22,91 @@ opening `index.html` with `file://` will not work.
 
 ```
 .
-├── index.html              App shell: header, routes, chat, modals, footer
-├── 404.html                Static 404 for hosts that need one
-├── manifest.json           PWA manifest
-├── sw.js                   Service worker (app-shell cache, API never cached)
-├── robots.txt
-├── sitemap.xml
+├── netlify.toml             Netlify config: build command + publish dir + headers
+├── package.json
 │
-├── css/
-│   └── site.css            Compiled + minified output (do not edit by hand)
+├── public/                  Everything Netlify publishes (the site root)
+│   ├── index.html           App shell: header, routes, chat, modals, footer
+│   ├── 404.html             Static 404 for hosts that need one
+│   ├── manifest.json        PWA manifest
+│   ├── sw.js                Service worker (app-shell cache, API never cached)
+│   ├── robots.txt
+│   ├── sitemap.xml
+│   ├── _redirects           /api/* -> functions, everything else -> SPA
+│   ├── _headers             Security headers for static assets
+│   │
+│   ├── css/
+│   │   └── site.css         Compiled + minified output (do not edit by hand)
+│   │
+│   ├── js/
+│   │   ├── app.js           Bootstrap and page-level wiring
+│   │   ├── theme-boot.js    Synchronous theme bootstrap (runs before paint)
+│   │   ├── config.js        Runtime config (no secrets)
+│   │   ├── router.js        One router: clean URLs, legacy hashes, 404
+│   │   ├── articles.js      Index loading, cards, case renderer, SEO, sharing
+│   │   ├── chatbot.js       Streaming chat client
+│   │   ├── auth.js          Supabase auth (REST, no SDK)
+│   │   ├── submissions.js   Community submissions + local-draft fallback
+│   │   ├── dashboard.js     Author dashboard + login page
+│   │   ├── effects.js       Atmosphere and "reduce effects" switch
+│   │   ├── theme.js         Light/dark mode
+│   │   └── utils.js         DOM, storage, throttling helpers
+│   │
+│   ├── data/
+│   │   ├── articles.json    Case metadata index (sections, categories, statuses)
+│   │   └── articles/*.md    Article bodies, lazily fetched
+│   │
+│   └── assets/
+│       ├── brand/           logo.png, logo.webp, favicon.png
+│       ├── icons/           icon-180/192/512.png (PWA + Apple touch)
+│       └── social/          og-cover.png/.webp
 │
-├── src/
-│   ├── input.css           Tailwind entry: theme tokens + imports
+├── src/                     Tailwind sources (compiled into public/css)
+│   ├── input.css            Tailwind entry: theme tokens + imports
 │   └── css/
-│       ├── base.css        Tokens, reset, typography, hero, prose, effects
-│       ├── components.css  Header, nav, buttons, cards, forms, modals, footer
-│       ├── article.css     Case cards and the single case-file layout
-│       └── chat.css        Assistant panel
+│       ├── base.css         Tokens, reset, typography, hero, prose, effects
+│       ├── components.css   Header, nav, buttons, cards, forms, modals, footer
+│       ├── article.css      Case cards and the single case-file layout
+│       ├── chat.css         Assistant panel
+│       └── dashboard.css    Author dashboard + login page styles
 │
-├── js/
-│   ├── app.js              Bootstrap and page-level wiring
-│   ├── config.js           Runtime config (no secrets)
-│   ├── router.js           One router: clean URLs, legacy hashes, 404
-│   ├── articles.js         Index loading, cards, case renderer, SEO, sharing
-│   ├── chatbot.js          Streaming chat client
-│   ├── auth.js             Supabase auth (REST, no SDK)
-│   ├── submissions.js      Community submissions + local-draft fallback
-│   ├── effects.js          Atmosphere and "reduce effects" switch
-│   └── utils.js            DOM, storage, throttling helpers
-│
-├── data/
-│   ├── articles.json       Case metadata index (sections, categories, statuses)
-│   └── articles/*.md       Article bodies, lazily fetched
-│
-├── assets/
-│   ├── brand/              logo.png, logo.webp, favicon.png
-│   ├── icons/              icon-180/192/512.png (PWA + Apple touch)
-│   └── social/             og-cover.png/.webp
-│
-├── api/
-│   ├── chat.js             Vercel/Netlify-compatible chat endpoint
+├── netlify/functions/       Serverless functions (never shipped to the browser)
+│   ├── chat.mjs             /api/chat - streaming AI assistant
+│   ├── moderate.mjs         /api/moderate - admin moderation endpoint
 │   └── _shared/
-│       ├── chat-core.js    Prompt, streaming, rate limiting
-│       └── knowledge.js    Server-side archive knowledge base
-│
-├── netlify/functions/      Netlify adapter
-├── functions/api/          Cloudflare Pages adapter
+│       ├── chat-core.js     Prompt, streaming, rate limiting
+│       └── knowledge.js     Server-side archive knowledge base
 │
 ├── tools/
-│   ├── serve.mjs           Local dev server + SSE mock for /api/chat
-│   ├── smoke-test.mjs      jsdom test suite (npm test)
-│   └── build-assets.py     Logo → web assets pipeline
+│   ├── serve.mjs            Local dev server + SSE mock for /api/chat
+│   ├── smoke-test.mjs       jsdom test suite (npm test)
+│   └── build-assets.py      Logo → web assets pipeline
 │
-└── _backup/                Original single-file site + original logo (reference only)
+├── supabase-schema.sql      Database schema for submissions/profiles
+│
+└── _backup/                 Original single-file site (reference only, gitignored)
 ```
 
 ---
 
 ## Editing content
 
-1. Add `data/articles/<slug>.md` (Markdown).
-2. Add an entry to `data/articles.json` with the same `slug` and a `bodyFile`
-   of `data/articles/<slug>.md`.
-3. Add the URL to `sitemap.xml`.
+1. Add `public/data/articles/<slug>.md` (Markdown).
+2. Add an entry to `public/data/articles.json` with the same `slug` and a
+   `bodyFile` of `data/articles/<slug>.md`.
+3. Add the URL to `public/sitemap.xml`.
 
 Fields used by the UI: `id`, `slug`, `title`, `caseNumber`, `caseRef`,
 `category`, `status`, `summary`, `bodyFile`, `badges`, `location`, `date`,
-`author`, `featured`, `contentWarning`.
+`author`, `featured`, `contentWarning`, `related`, `fictional`, `sources`.
 
-Status values: `open`, `unsolved`, `debunked`.
+Status values: `open`, `unsolved`, `debunked` — plus the cross-cutting
+`fictional` flag (set `"fictional": true` on any entry that is not a real
+documented event; it adds a Fictional badge, a banner on the case page, an
+infobox classification row, and a Fictional option in the status filter).
+`sources` is an optional array of source labels or URLs shown in the
+infobox. `related` lists article `id`s for the cross-links block; entries
+with no `related` still get same-section and shared-tag suggestions.
 
 ---
 
@@ -143,12 +159,13 @@ Expected `submissions` columns: `id`, `title`, `category`, `author_name`,
 
 ## Deployment
 
-- **Vercel** — `vercel.json` (functions + headers + SPA rewrite)
-- **Netlify** — `netlify.toml` + `_redirects` + `_headers`
-- **Cloudflare Pages** — `functions/api/chat.js`
+- **Netlify** — import the repo; `netlify.toml` builds the CSS and publishes
+  `public/`. Functions in `netlify/functions/` are picked up automatically.
+  Required env vars: `ANTHROPIC_API_KEY` (chat), and for auth/moderation:
+  `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MODERATION_ADMIN_TOKEN`.
 
-Before launch, replace the placeholder domain in `js/config.js` (`SITE.url`)
-and in `sitemap.xml` / `robots.txt`.
+Before launch, set `SITE.url` in `public/js/config.js` and replace the
+placeholder domain in `public/sitemap.xml` / `public/robots.txt`.
 
 ---
 

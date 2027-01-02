@@ -204,12 +204,15 @@ async function submit(text) {
   const raw = String(text || "").trim();
   if (!raw || state.busy) return;
 
+  const clean = scrub(raw).slice(0, MAX_MESSAGE_LENGTH);
+  // Remember the question being sent so a failed request can be retried
+  // verbatim - rollbackUserTurn() removes it from history on failure.
+  state.pendingRetry = clean;
+
   if (!navigator.onLine) {
     showError("offline", "You appear to be offline. Reconnect and try again.");
     return;
   }
-
-  const clean = scrub(raw).slice(0, MAX_MESSAGE_LENGTH);
 
   const input = $("#chatInput");
   if (input) {
@@ -235,8 +238,9 @@ async function requestAssistant() {
   state.busy = true;
   toggleControls();
 
-  const userTurns = state.history.filter((m) => m.role === "user").length;
-  if (userTurns > DAILY_MESSAGE_LIMIT) {
+  // The daily counter (not the trimmed history) is the real limit -
+  // history is capped at MAX_HISTORY_MESSAGES which is below the limit.
+  if (state.dailyCount >= DAILY_MESSAGE_LIMIT) {
     state.busy = false;
     toggleControls();
     showError(
@@ -250,6 +254,7 @@ async function requestAssistant() {
   const bubble = el("div", { class: "chat-bubble is-streaming" });
   let botMessage = null;
   let received = "";
+  let lastRender = 0;
 
   try {
     const response = await fetch(API_ENDPOINT, {
@@ -330,8 +335,14 @@ async function requestAssistant() {
 
           if (type === "delta" && data.text) {
             received += data.text;
-            bubble.innerHTML = mdToHtml(received);
-            scrollToBottom();
+            // Re-render markdown at most every ~60ms - parsing the whole
+            // reply on every token is O(n^2) and janky on long answers.
+            const now = performance.now();
+            if (now - lastRender > 60) {
+              lastRender = now;
+              bubble.innerHTML = mdToHtml(received);
+              scrollToBottom();
+            }
           } else if (type === "done") {
             if (typeof data.remaining === "number") updateLimitMeter(data.remaining);
           } else if (type === "error") {
@@ -353,10 +364,15 @@ async function requestAssistant() {
         showError("empty_response", "The assistant returned an empty response.");
         return;
       }
+
+      // Final render so any tokens skipped by the throttle are shown.
+      bubble.innerHTML = mdToHtml(received);
+      scrollToBottom();
     }
 
     bubble.classList.remove("is-streaming");
     state.history.push({ role: "assistant", content: received });
+    state.pendingRetry = null;
     saveHistory();
     bumpDailyCount();
     updateLimitMeter(Math.max(0, DAILY_MESSAGE_LIMIT - state.dailyCount));
@@ -404,10 +420,17 @@ function showError(code, message) {
     type: "button",
     text: "↻ Retry",
     onclick: () => {
-      const lastUser = [...state.history].reverse().find((m) => m.role === "user");
+      // Prefer the question that actually failed (pendingRetry); the
+      // history copy was rolled back, so the last user turn in history
+      // may be an older question entirely.
+      const retryText = state.pendingRetry;
+      const lastUser = retryText
+        ? null
+        : [...state.history].reverse().find((m) => m.role === "user");
+      const content = retryText || lastUser?.content;
       removeNode(msg);
-      if (lastUser) {
-        state.history.push({ role: "user", content: lastUser.content });
+      if (content) {
+        state.history.push({ role: "user", content });
         saveHistory();
         requestAssistant();
       } else {
@@ -551,7 +574,10 @@ export function initChatbot() {
   // open the panel with a keyboard shortcut
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.open) closeChat();
-    if (e.key === "/" && !/input|textarea/i.test(document.activeElement?.tagName || "")) {
+    const activeTag = document.activeElement?.tagName || "";
+    const typingElsewhere =
+      /input|textarea|select|button/i.test(activeTag) || document.activeElement?.isContentEditable;
+    if (e.key === "/" && !typingElsewhere) {
       e.preventDefault();
       openChat();
     }

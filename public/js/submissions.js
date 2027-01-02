@@ -10,9 +10,9 @@
  *     it is never presented as part of the public archive.
  */
 
-import { $, $$, el, escapeHtml, mdToHtml, store, formatDate, readingTime } from "./utils.js";
+import { $, $$, el, mdToHtml, store, formatDate, readingTime } from "./utils.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_CONFIGURED, LOCAL_SUBMISSIONS_KEY } from "./config.js";
-import { currentUser } from "./auth.js";
+import { currentUser, SESSION_KEY } from "./auth.js";
 
 const state = {
   approved: [],
@@ -96,6 +96,9 @@ export async function loadSubmissions() {
     state.approved = [];
   }
 
+  // Local drafts belong to this browser, not to an account - merge them in
+  // either way so a signed-in author still sees drafts made before sign-in.
+  const drafts = localDrafts();
   const user = currentUser();
   if (user && token) {
     try {
@@ -103,12 +106,12 @@ export async function loadSubmissions() {
         query: { author_id: `eq.${user.id}`, select: "*", order: "created_at.desc" },
         token,
       });
-      state.mine = Array.isArray(mine) ? mine : [];
+      state.mine = [...(Array.isArray(mine) ? mine : []), ...drafts];
     } catch {
-      state.mine = [];
+      state.mine = drafts;
     }
   } else {
-    state.mine = localDrafts();
+    state.mine = drafts;
   }
 
   state.loaded = true;
@@ -116,7 +119,7 @@ export async function loadSubmissions() {
 }
 
 async function getAccessToken() {
-  const session = store.get("rks_auth_session_v1", null);
+  const session = store.get(SESSION_KEY, null);
   return session?.access_token || null;
 }
 
@@ -196,6 +199,44 @@ export function findSubmission(id) {
  * Rendering
  * ------------------------------------------------------------------ */
 
+/** Upsert a <meta> tag (name= or property=) so SPA navigation stays fresh. */
+function upsertMeta(attr, key, content) {
+  if (!content) return;
+  let tag = document.querySelector(`meta[${attr}="${key}"]`);
+  if (!tag) {
+    tag = document.createElement("meta");
+    tag.setAttribute(attr, key);
+    document.head.append(tag);
+  }
+  tag.setAttribute("content", content);
+}
+
+/** Rough plain-text version of markdown for meta descriptions. */
+function plainText(markdown) {
+  return String(markdown || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[#>*_`|[\]()!~-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+function applyCommunityMeta(submission) {
+  const title = `${submission.title} | Community Case File | RKS Mystery World`;
+  const desc = plainText(submission.content) || "A community-submitted case file.";
+  document.title = title;
+  upsertMeta("name", "description", desc);
+  upsertMeta("property", "og:title", title);
+  upsertMeta("property", "og:description", desc);
+  upsertMeta("property", "og:type", "article");
+  upsertMeta("property", "article:published_time", submission.created_at || "");
+  upsertMeta("property", "article:section", submission.category || "unsolved");
+  upsertMeta("name", "twitter:title", title);
+  upsertMeta("name", "twitter:description", desc);
+  const canonical = document.querySelector('link[rel="canonical"]');
+  if (canonical) canonical.href = `${window.location.origin}/user-article/${submission.id}`;
+}
+
 function statusBadge(status) {
   if (status === "approved") return el("span", { class: "badge badge-community", text: "Community" });
   if (status === "rejected") return el("span", { class: "badge badge-debunked", text: "Rejected" });
@@ -234,6 +275,7 @@ export async function renderCommunityArticle(id, mount) {
   ]);
 
   const notFound = () => {
+    document.title = "Submission Not Found | RKS Mystery World";
     mount.textContent = "";
     mount.append(
       el("div", { class: "empty-state" }, [
@@ -246,7 +288,27 @@ export async function renderCommunityArticle(id, mount) {
     );
   };
 
-  const submission = findSubmission(id) || (await loadSubmissions(), findSubmission(id));
+  let submission = findSubmission(id);
+  if (!submission) {
+    await loadSubmissions();
+    submission = findSubmission(id);
+  }
+  // Moderators (and authors) can read rows that are not public - fetch
+  // the single submission directly; RLS decides whether it is visible.
+  if (!submission && SUPABASE_CONFIGURED) {
+    const token = await getAccessToken();
+    if (token) {
+      try {
+        const rows = await rest("submissions", {
+          query: { id: `eq.${id}`, select: "*" },
+          token,
+        });
+        submission = Array.isArray(rows) ? rows[0] : null;
+      } catch {
+        /* not visible to this user */
+      }
+    }
+  }
   if (!submission) {
     header.append(el("h1", { class: "case-title", text: "Submission Not Found" }));
     mount.append(header);
@@ -254,7 +316,7 @@ export async function renderCommunityArticle(id, mount) {
     return;
   }
 
-  document.title = `${submission.title} | Community Case File | RKS Mystery World`;
+  applyCommunityMeta(submission);
 
   header.append(
     el("div", { class: "case-meta-row" }, [
@@ -369,7 +431,7 @@ export function initSubmissionForm() {
       form.reset();
     } catch (err) {
       message.className = "form-message error";
-      message.textContent = escapeHtml(err.message || "The submission could not be saved.");
+      message.textContent = err.message || "The submission could not be saved.";
       message.hidden = false;
     } finally {
       if (submitBtn) submitBtn.disabled = false;
@@ -440,6 +502,10 @@ export async function renderCommunityList(mount) {
               class: "card-summary",
               text: String(s.content || "").slice(0, 180),
             }),
+            el("div", { class: "card-footer" }, [
+              el("span", { text: s.category || "unsolved" }),
+              el("span", { text: formatDate(s.created_at) }),
+            ]),
           ])
         )
       )

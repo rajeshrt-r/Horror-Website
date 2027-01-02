@@ -8,16 +8,7 @@
 <meta name="description" content="RKS Mystery World is a digital archive of unsolved mysteries, paranormal encounters, strange phenomena, forgotten legends and dark history.">
 <meta name="theme-color" content="#06060a">
 <meta name="color-scheme" content="dark light">
-<script>
-  (function() {
-    try {
-      var theme = localStorage.getItem('rks_theme_v1');
-      if (theme === '"light"' || theme === 'light') {
-        document.documentElement.classList.add('light');
-      }
-    } catch(e) {}
-  })();
-</script>
+<script src="/js/theme-boot.js"></script>
 <meta name="author" content="RKS Mystery World">
 <meta name="robots" content="index, follow">
 
@@ -36,7 +27,8 @@
 <meta name="twitter:description" content="A digital archive of unsolved mysteries, paranormal encounters, strange phenomena and forgotten legends.">
 <meta name="twitter:image" content="/assets/social/og-cover.png">
 
-<link rel="canonical" href="/">
+<!-- canonical is set per-route by the SPA router (js/articles.js) so it
+     always matches the domain the site is actually served from -->
 
 <!-- Icons -->
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon.png">
@@ -81,11 +73,8 @@
 
       <nav class="hidden lg:flex items-center gap-5" aria-label="Primary">
         <a href="/" class="nav-link">Home</a>
-        <a href="/unsolved" class="nav-link">Unsolved</a>
-        <a href="/paranormal" class="nav-link">Paranormal</a>
-        <a href="/dark-archives" class="nav-link">Dark Archives</a>
-        <a href="/articles" class="nav-link">Case Files</a>
         <a href="/about" class="nav-link">About</a>
+        <a href="/articles" class="nav-link">Case Files</a>
       </nav>
 
       <div class="ml-auto flex items-center gap-2 shrink-0">
@@ -99,11 +88,6 @@
           </div>
           <div id="searchSuggestions" class="suggestions-panel" role="listbox" aria-label="Search suggestions" hidden></div>
         </div>
-
-        <button id="reduceEffectsBtn" class="chat-icon-btn" type="button" aria-pressed="false" title="Reduce motion and atmosphere effects">
-          <span aria-hidden="true">◐</span>
-          <span class="visually-hidden">Reduce effects</span>
-        </button>
 
         <button id="themeToggle" class="chat-icon-btn" type="button" aria-pressed="false" title="Switch to light mode" data-theme-toggle>
           <span class="theme-icon" aria-hidden="true">☀</span>
@@ -131,17 +115,20 @@
     <button id="menuClose" class="chat-icon-btn" type="button" aria-label="Close menu"><span aria-hidden="true">✕</span></button>
   </div>
   <nav class="flex flex-col px-5 py-4" aria-label="Mobile">
+    <!-- Mobile search: the header search box is hidden below the xl
+         breakpoint, so the drawer gets its own simple field. -->
+    <div class="search-wrap mobile-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <label class="visually-hidden" for="mobileSearchInput">Search case files</label>
+      <input id="mobileSearchInput" class="search-input" type="search" placeholder="Search cases" autocomplete="off">
+    </div>
     <a href="/" class="mobile-nav-link">Home</a>
-    <a href="/unsolved" class="mobile-nav-link">Unsolved Mysteries</a>
-    <a href="/paranormal" class="mobile-nav-link">Paranormal Files</a>
-    <a href="/dark-archives" class="mobile-nav-link">Dark Archives</a>
-    <a href="/articles" class="mobile-nav-link">Case Files</a>
     <a href="/about" class="mobile-nav-link">About Us</a>
+    <a href="/articles" class="mobile-nav-link">Case Files</a>
     <div class="flex flex-col gap-3 mt-6">
       <button type="button" class="btn-outline w-full" data-submit-open>Submit case</button>
       <button type="button" class="btn-primary w-full" data-auth-signin>Sign in</button>
       <button type="button" class="btn-outline w-full hidden" data-auth-signout>Log out</button>
-      <button type="button" class="btn-ghost w-full" data-reduce-effects aria-pressed="false">Reduce effects</button>
       <button type="button" class="btn-ghost w-full" data-theme-toggle aria-pressed="false">
         <span class="theme-icon" aria-hidden="true">☀</span> Toggle theme
       </button>
@@ -233,6 +220,43 @@
           <p>Forgotten legends, contested histories, sealed rooms and records whose origins no one can account for.</p>
           <span class="cover-link">Explore cases <span aria-hidden="true">→</span></span>
         </a>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- About us (summary - full story lives at /about) -->
+    <section class="pb-6" aria-labelledby="aboutHomeHeading">
+      <div class="grid md:grid-cols-2 gap-12 items-start">
+        <div>
+          <p class="section-eyebrow">About us</p>
+          <h2 id="aboutHomeHeading" class="page-title section-title">A working archive of the unexplained</h2>
+          <p style="color:var(--bone-soft);line-height:1.85;">
+            RKS Mystery World documents <strong style="color:var(--bone);">cases that remain unanswered</strong>:
+            unexplained disappearances, reported hauntings, strange phenomena and stories that resisted
+            every attempt at a tidy ending. Each file is written to show its own seams — what is
+            documented, what is testimony, and where the speculation begins.
+          </p>
+          <p style="color:var(--muted);font-size:0.92rem;line-height:1.8;">
+            The community around the archive is made up of curious readers, researchers and amateur
+            investigators. Some cases are decades old. Some are still collecting witnesses.
+          </p>
+          <a href="/about" class="feature-link" style="display:inline-block;margin-top:0.5rem;">More about us <span aria-hidden="true">→</span></a>
+        </div>
+
+        <div class="card" style="padding:2rem;">
+          <h3 style="font-family:var(--font-display);font-size:1.75rem;font-weight:500;color:var(--bone);margin-bottom:0.75rem;">Our mission</h3>
+          <p style="color:var(--muted);font-size:0.9rem;line-height:1.8;margin:0;">
+            To collect, document and present mysterious stories from around the world while keeping
+            documented facts, eyewitness accounts, legends and speculation clearly separated.
+          </p>
+          <hr class="rule" style="margin:1.75rem 0;">
+          <h3 style="font-family:var(--font-display);font-size:1.75rem;font-weight:500;color:var(--bone);margin-bottom:0.75rem;">Our vision</h3>
+          <p style="color:var(--muted);font-size:0.9rem;line-height:1.8;margin:0;">
+            An archive where curious minds can follow a case across decades, compare theories honestly,
+            and leave knowing exactly how much — or how little — is actually known.
+          </p>
+        </div>
       </div>
     </section>
 
@@ -666,7 +690,6 @@
         <a href="#" id="authSwitchSignup" style="color:var(--crimson-text);">Create an account</a>
         <a href="#" id="authForgotPassword" style="color:var(--muted);">Forgot password?</a>
       </div>
-      <a href="#" id="authSwitchSignin" style="display:none;color:var(--muted);font-size:0.8rem;">Already have an account? Sign in</a>
     </form>
   </div>
 </div>

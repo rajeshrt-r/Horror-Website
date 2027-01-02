@@ -9,7 +9,7 @@
  * role key - never touches the browser.
  */
 
-import { $, $$, el, store, escapeHtml } from "./utils.js";
+import { $, $$, el, store } from "./utils.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_CONFIGURED } from "./config.js";
 
 /* ------------------------------------------------------------------ *
@@ -17,8 +17,9 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_CONFIGURED } from "./config.j
  * ------------------------------------------------------------------ */
 
 const OAUTH_REDIRECT_URL = `${window.location.origin}/auth/callback`;
+const PKCE_VERIFIER_KEY = "rks_oauth_pkce_verifier";
 
-const SESSION_KEY = "rks_auth_session_v1";
+export const SESSION_KEY = "rks_auth_session_v1";
 
 const state = {
   user: null,
@@ -104,15 +105,50 @@ const api = {
     return api.request("/user", { method: "GET", token });
   },
 
-  /** Initiate OAuth flow with a provider (google, apple, github, etc.) */
-  signInWithOAuth(provider) {
+  /**
+   * Initiate OAuth flow with a provider (google, apple, github, etc.).
+   * Uses PKCE: a random verifier is kept in sessionStorage and its
+   * SHA-256 challenge is sent to Supabase. The callback then exchanges
+   * the returned ?code= for tokens. Projects still on the implicit flow
+   * simply ignore the challenge and return #access_token instead.
+   */
+  async signInWithOAuth(provider) {
     const url = new URL(`${SUPABASE_URL}/auth/v1/authorize`);
     url.searchParams.set("provider", provider);
     url.searchParams.set("redirect_to", OAUTH_REDIRECT_URL);
     url.searchParams.set("scopes", "openid email profile");
+
+    try {
+      const { verifier, challenge } = await generatePkcePair();
+      sessionStorage.setItem(PKCE_VERIFIER_KEY, verifier);
+      url.searchParams.set("code_challenge", challenge);
+      url.searchParams.set("code_challenge_method", "s256");
+    } catch {
+      /* crypto unavailable - fall back to the implicit flow */
+    }
+
     window.location.href = url.toString();
   },
 };
+
+/* ------------------------------------------------------------------ *
+ * PKCE helpers (OAuth)
+ * ------------------------------------------------------------------ */
+
+function base64Url(bytes) {
+  let binary = "";
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function generatePkcePair() {
+  const verifierBytes = crypto.getRandomValues(new Uint8Array(64));
+  const verifier = base64Url(verifierBytes);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  return { verifier, challenge: base64Url(new Uint8Array(digest)) };
+}
 
 /* ------------------------------------------------------------------ *
  * Session handling
@@ -226,7 +262,9 @@ export function signInWithOAuth(provider) {
     console.warn("Supabase not configured - OAuth unavailable");
     return;
   }
-  api.signInWithOAuth(provider);
+  api.signInWithOAuth(provider).catch((err) => {
+    console.error("[auth] OAuth redirect failed", err);
+  });
 }
 
 /**
@@ -239,20 +277,49 @@ export async function handleOAuthCallback() {
     throw new Error("AUTH_NOT_CONFIGURED");
   }
 
-  const hash = window.location.hash;
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const url = new URL(window.location.href);
 
-  const accessToken = params.get("access_token");
-  const refreshToken = params.get("refresh_token");
-  const expiresIn = params.get("expires_in");
-  const tokenType = params.get("token_type");
-  const error = params.get("error");
-  const errorDescription = params.get("error_description");
-
-  if (error) {
-    const err = new Error(errorDescription || error);
-    err.code = error;
+  // Errors can arrive in either the query string or the hash.
+  const queryError = url.searchParams.get("error");
+  if (queryError) {
+    const err = new Error(url.searchParams.get("error_description") || queryError);
+    err.code = queryError;
     throw err;
+  }
+
+  let accessToken;
+  let refreshToken;
+  let expiresIn;
+  let tokenType;
+
+  const code = url.searchParams.get("code");
+  if (code) {
+    // PKCE flow: exchange the one-time code for tokens.
+    const verifier = sessionStorage.getItem(PKCE_VERIFIER_KEY);
+    sessionStorage.removeItem(PKCE_VERIFIER_KEY);
+    if (!verifier) {
+      throw new Error("Sign-in session expired - please start again.");
+    }
+    const data = await api.request("/token?grant_type=pkce", {
+      body: { auth_code: code, code_verifier: verifier },
+    });
+    accessToken = data?.access_token;
+    refreshToken = data?.refresh_token;
+    expiresIn = data?.expires_in;
+    tokenType = data?.token_type;
+  } else {
+    // Implicit flow: tokens arrive directly in the URL hash.
+    const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
+    const error = hash.get("error");
+    if (error) {
+      const err = new Error(hash.get("error_description") || error);
+      err.code = error;
+      throw err;
+    }
+    accessToken = hash.get("access_token");
+    refreshToken = hash.get("refresh_token");
+    expiresIn = hash.get("expires_in");
+    tokenType = hash.get("token_type");
   }
 
   if (!accessToken || !refreshToken) {
@@ -329,7 +396,6 @@ export function initAuthUI() {
   const title = $("#authModalTitle");
   const submitBtn = $("#authSubmitBtn");
   const signupLink = $("#authSwitchSignup");
-  const signinLink = $("#authSwitchSignin");
   const forgotLink = $("#authForgotPassword");
   const resetPanel = $("#authResetPanel");
   const closeBtn = $("#authCloseBtn");
@@ -347,10 +413,12 @@ export function initAuthUI() {
     } else if (next === "signup") {
       title.textContent = "Create an investigator account";
       submitBtn.textContent = "Create account";
+      passwordInput.closest(".form-field")?.removeAttribute("hidden");
       resetPanel.hidden = true;
     } else {
       title.textContent = "Reset your password";
       submitBtn.textContent = "Send reset link";
+      passwordInput.closest(".form-field")?.setAttribute("hidden", "");
       resetPanel.hidden = false;
     }
   };
@@ -388,10 +456,6 @@ export function initAuthUI() {
   signupLink?.addEventListener("click", (e) => {
     e.preventDefault();
     setMode("signup");
-  });
-  signinLink?.addEventListener("click", (e) => {
-    e.preventDefault();
-    setMode("signin");
   });
   forgotLink?.addEventListener("click", (e) => {
     e.preventDefault();
@@ -485,7 +549,7 @@ export function initAuthUI() {
       if (err.message === "AUTH_NOT_CONFIGURED") {
         setMessage(message, "Accounts are not enabled on this deployment yet.", "error");
       } else {
-        setMessage(message, escapeHtml(err.message), "error");
+        setMessage(message, err.message, "error");
       }
     } finally {
       submitBtn.disabled = false;

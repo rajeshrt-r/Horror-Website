@@ -1,14 +1,17 @@
 # netlify.toml - RKS Mystery World
 # Deploy: Netlify -> "Add new site" -> "Import an existing project"
 #   Build command : npm run build:css
-#   Publish dir   : dist  (created by tools/stage-deploy.mjs)
+#   Publish dir   : public  (the static site lives here)
 # Environment variables (Site configuration -> Environment variables):
 #   ANTHROPIC_API_KEY      sk-ant-...        (secret)
 #   ANTHROPIC_MODEL        claude-sonnet-5   (optional)
+#   SUPABASE_URL           https://xxxx.supabase.co
+#   SUPABASE_SERVICE_ROLE_KEY              (secret - moderation only)
+#   MODERATION_ADMIN_TOKEN                 (secret - moderation only)
 
 [build]
-  command = "npm run build:css && node tools/stage-deploy.mjs"
-  publish = "dist"
+  command = "npm run build:css"
+  publish = "public"
 
 [build.environment]
   NODE_VERSION = "20"

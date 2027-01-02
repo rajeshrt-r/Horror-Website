@@ -18,14 +18,17 @@ export function getTheme() {
   return "dark";
 }
 
-export function applyTheme(theme) {
+export function applyTheme(theme, { persist = true } = {}) {
   const html = document.documentElement;
   if (theme === "light") {
     html.classList.add("light");
   } else {
     html.classList.remove("light");
   }
-  store.set(THEME_KEY, theme);
+  // Only persist an explicit choice - writing the resolved system
+  // preference here would make the stored key non-null forever and
+  // disable the prefers-color-scheme listener below.
+  if (persist) store.set(THEME_KEY, theme);
   updateToggleUI(theme);
 
   // Update theme-color meta tag
@@ -51,7 +54,9 @@ function updateToggleUI(theme) {
 }
 
 export function initTheme() {
-  applyTheme(getTheme());
+  // Apply the resolved theme without writing it to storage, so a visitor
+  // who never picked a theme keeps following the OS preference.
+  applyTheme(getTheme(), { persist: false });
 
   const btns = $$("#themeToggle, [data-theme-toggle]");
   btns.forEach((btn) => {

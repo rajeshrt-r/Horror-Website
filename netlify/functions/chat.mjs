@@ -18,7 +18,7 @@ import {
   openAnthropicStream,
   transformAnthropicStream,
   DEFAULT_MODEL,
-} from "../../api/_shared/chat-core.js";
+} from "./_shared/chat-core.js";
 
 export default async (req) => {
   if (req.method !== "POST") {
@@ -31,17 +31,7 @@ export default async (req) => {
     );
   }
 
-  const limit = checkRateLimit(clientKey(req, req.headers));
-
-  if (!limit.allowed) {
-    return new Response(
-      JSON.stringify({
-        error: { code: limit.code, message: limit.message },
-        remaining: limit.remaining,
-      }),
-      { status: 429, headers: { "content-type": "application/json; charset=utf-8" } }
-    );
-  }
+  const key = clientKey(req, req.headers);
 
   let body;
   try {
@@ -60,9 +50,22 @@ export default async (req) => {
     return new Response(
       JSON.stringify({
         error: { code: validated.code, message: validated.message },
-        remaining: limit.remaining,
       }),
       { status: validated.status, headers: { "content-type": "application/json; charset=utf-8" } }
+    );
+  }
+
+  // Rate limit only well-formed requests - malformed bodies are rejected
+  // above without burning the caller's quota.
+  const limit = checkRateLimit(key);
+
+  if (!limit.allowed) {
+    return new Response(
+      JSON.stringify({
+        error: { code: limit.code, message: limit.message },
+        remaining: limit.remaining,
+      }),
+      { status: 429, headers: { "content-type": "application/json; charset=utf-8" } }
     );
   }
 

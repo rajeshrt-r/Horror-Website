@@ -7,12 +7,6 @@
 
 import { createClient } from "@supabase/supabase-js";
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { persistSession: false } }
-);
-
 export default async (req, context) => {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
@@ -21,13 +15,39 @@ export default async (req, context) => {
     });
   }
 
-  const adminToken = req.headers.get("x-admin-token");
-  if (adminToken !== process.env.MODERATION_ADMIN_TOKEN) {
+  // Fail closed: without MODERATION_ADMIN_TOKEN configured nobody moderates.
+  const expectedToken = process.env.MODERATION_ADMIN_TOKEN;
+  if (!expectedToken) {
+    return new Response(JSON.stringify({ error: "Moderation is not configured" }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  const adminToken = req.headers.get("x-admin-token") || "";
+  const a = new TextEncoder().encode(adminToken);
+  const b = new TextEncoder().encode(expectedToken);
+  const match =
+    a.length === b.length &&
+    a.every((byte, i) => byte === b[i]);
+  if (!match) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
+
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) {
+    return new Response(JSON.stringify({ error: "Moderation backend is not configured" }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  const supabase = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false },
+  });
 
   let body;
   try {

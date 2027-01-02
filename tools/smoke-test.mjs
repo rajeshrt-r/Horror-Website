@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { JSDOM, VirtualConsole } from "jsdom";
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:4173";
-const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
 
 const consoleErrors = [];
 const vc = new VirtualConsole();
@@ -67,7 +67,7 @@ globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
 
 // --- boot the app -----------------------------------------------------------
 try {
-  await import(new URL("../js/app.js", import.meta.url).href);
+  await import(new URL("../public/js/app.js", import.meta.url).href);
 } catch (e) {
   consoleErrors.push("app import failed: " + e);
 }
@@ -295,20 +295,9 @@ click(doc.querySelector("#menuClose"));
 await wait(300);
 check("mobile menu closes", !doc.querySelector("#mobileMenu")?.classList.contains("open"));
 
-// --- reduce-effects toggle ---------------------------------------------------------
-const fxBtn = doc.querySelector("#reduceEffectsBtn");
-check("reduce-effects toggle rendered", !!fxBtn);
-click(fxBtn);
-await wait(400);
-const rootEl = doc.documentElement;
-check("reduce-effects class toggles on <html>",
-  rootEl.classList.contains("reduce-effects"), rootEl.className);
-check("reduce-effects preference persisted",
-  window.localStorage.getItem("rks_reduce_effects_v1") !== null,
-  String(window.localStorage.getItem("rks_reduce_effects_v1")));
-click(fxBtn);
-await wait(400);
-check("reduce-effects toggles back off", !rootEl.classList.contains("reduce-effects"), rootEl.className);
+// --- reduce-effects toggle (removed from the UI; OS preference still applies) -----
+check("no reduce-effects button in header or mobile menu",
+  !doc.querySelector("#reduceEffectsBtn") && !doc.querySelector("[data-reduce-effects]"));
 
 // --- accessibility / SEO scaffolding ------------------------------------------------
 check("skip link present", !!doc.querySelector('.skip-link, a[href="#main"]'));
@@ -329,9 +318,9 @@ const outer = doc.documentElement.outerHTML;
 check("no phone numbers in DOM", !/\+91[\s-]?9\d{9}|\b9\d{9}\b/.test(outer));
 check("no API key material in DOM", !/sk-ant|anthropic_key/i.test(outer));
 check("no localStorage API-key writes in shipped JS",
-  !/rks_anthropic_key/.test(await readFile(new URL("../js/chatbot.js", import.meta.url), "utf8")));
+  !/rks_anthropic_key/.test(await readFile(new URL("../public/js/chatbot.js", import.meta.url), "utf8")));
 check("no direct Anthropic calls from the browser",
-  !/api\.anthropic\.com/.test(await readFile(new URL("../js/chatbot.js", import.meta.url), "utf8")));
+  !/api\.anthropic\.com/.test(await readFile(new URL("../public/js/chatbot.js", import.meta.url), "utf8")));
 
 // --- report -------------------------------------------------------------------
 let pass = 0, fail = 0;

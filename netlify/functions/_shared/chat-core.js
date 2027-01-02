@@ -1,10 +1,8 @@
 /**
  * chat-core.js - shared serverless logic for the AI investigation assistant.
  *
- * Used by all three deployments:
- *   api/chat.js            Vercel      (api/ directory)
- *   netlify/functions/chat.mjs  Netlify
- *   functions/api/chat.js  Cloudflare Pages
+ * Used by the Netlify function:
+ *   netlify/functions/chat.mjs  (/api/chat)
  *
  * SECURITY
  *  - The Anthropic key is read from the process environment ONLY.
@@ -207,16 +205,27 @@ export function validateRequest(body) {
 
 const buckets = new Map();
 
-export const LIMITS = {
-  perMinute: Number(process.env.RATE_LIMIT_PER_MINUTE || 6),
-  perDay: Number(process.env.RATE_LIMIT_PER_DAY || 30),
-};
+/**
+ * Rate limits are read lazily from the environment so this module also
+ * works on runtimes (e.g. Cloudflare Pages) where `process` does not
+ * exist and bindings arrive via the `env` argument instead.
+ */
+function resolveLimits(env) {
+  const source = env || globalThis.process?.env || {};
+  return {
+    perMinute: Number(source.RATE_LIMIT_PER_MINUTE || 6),
+    perDay: Number(source.RATE_LIMIT_PER_DAY || 30),
+  };
+}
 
 /**
  * Check and update the rate limit bucket for a client.
+ * @param {object} [env] - optional env map (Cloudflare `env` binding);
+ *   falls back to process.env when omitted.
  * @returns {{allowed:boolean, code?:string, message?:string, remaining:number, retryAfter:number}}
  */
-export function checkRateLimit(key) {
+export function checkRateLimit(key, env) {
+  const LIMITS = resolveLimits(env);
   const now = Date.now();
   const bucket = buckets.get(key) || { minuteStart: now, minuteCount: 0, dayStart: now, dayCount: 0 };
 

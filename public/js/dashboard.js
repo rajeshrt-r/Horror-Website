@@ -5,9 +5,18 @@
  * Any signed-in user without the role sees an access-denied view.
  */
 
-import { $, $$, el, escapeHtml, formatDate, mdToHtml, store } from "./utils.js";
+import { $, $$, el, formatDate, mdToHtml, store } from "./utils.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_CONFIGURED } from "./config.js";
-import { currentUser, onAuthChange, signOut, signInWithOAuth } from "./auth.js";
+import {
+  currentUser,
+  onAuthChange,
+  signOut,
+  signInWithOAuth,
+  signIn,
+  signUp,
+  requestPasswordReset,
+  SESSION_KEY,
+} from "./auth.js";
 import { loadSubmissions, getMine, submitCase } from "./submissions.js";
 
 const state = {
@@ -17,6 +26,12 @@ const state = {
 };
 
 const ROLE_KEY = "rks_user_role_v1";
+const ROLE_CACHE_TTL = 15 * 60 * 1000; // re-check the role at most every 15 min
+
+// Roles allowed to open the dashboard at all.
+const DASHBOARD_ROLES = ["author", "moderator", "admin"];
+// Roles that additionally see the moderation queue.
+const MODERATOR_ROLES = ["moderator", "admin"];
 
 /* ------------------------------------------------------------------ *
  * Supabase REST helpers (server-side checks use service role via edge functions ideally,
@@ -60,16 +75,26 @@ async function rest(path, { method = "GET", body = null, token = null, query = n
  * Role checking
  * ------------------------------------------------------------------ */
 
-function getCachedRole() {
-  return store.get(ROLE_KEY, null);
+function getCachedRole(userId) {
+  const cached = store.get(ROLE_KEY, null);
+  if (
+    cached &&
+    typeof cached === "object" &&
+    cached.userId === userId &&
+    cached.at &&
+    Date.now() - cached.at < ROLE_CACHE_TTL
+  ) {
+    return cached.role;
+  }
+  return null;
 }
 
-function setCachedRole(role) {
-  if (role) store.set(ROLE_KEY, role);
+function setCachedRole(userId, role) {
+  if (role) store.set(ROLE_KEY, { userId, role, at: Date.now() });
   else store.remove(ROLE_KEY);
 }
 
-async function fetchUserRole(token) {
+async function fetchUserRole(token, userId) {
   if (!token) return null;
   try {
     // Check app_metadata first (set by Supabase admin or via custom claims)
@@ -84,22 +109,39 @@ async function fetchUserRole(token) {
   } catch {
     /* fall through */
   }
+  // Fall back to the profiles table (role column managed by moderators).
+  if (userId) {
+    try {
+      const rows = await rest("profiles", {
+        query: { id: `eq.${userId}`, select: "role" },
+        token,
+      });
+      const role = Array.isArray(rows) ? rows[0]?.role : null;
+      if (role) return role;
+    } catch {
+      /* no profile row or RLS blocked - stay roleless */
+    }
+  }
   return null;
 }
 
-export async function hasAuthorRole() {
-  if (!SUPABASE_CONFIGURED) return false;
+/**
+ * The signed-in user's role ("reader" | "author" | "moderator" | "admin"),
+ * or null when unknown / not signed in.
+ */
+export async function getUserRole() {
+  if (!SUPABASE_CONFIGURED) return null;
   const user = currentUser();
-  if (!user) return false;
+  if (!user) return null;
 
-  const token = store.get("rks_auth_session_v1", null)?.access_token;
-  let role = getCachedRole();
+  const token = store.get(SESSION_KEY, null)?.access_token;
+  let role = getCachedRole(user.id);
 
   if (!role && token) {
-    role = await fetchUserRole(token);
-    if (role) setCachedRole(role);
+    role = await fetchUserRole(token, user.id);
+    if (role) setCachedRole(user.id, role);
   }
-  return role === "author";
+  return role;
 }
 
 /* ------------------------------------------------------------------ *
@@ -109,7 +151,7 @@ export async function hasAuthorRole() {
 export async function loadDashboardData() {
   if (!SUPABASE_CONFIGURED) return { submissions: localDrafts() };
 
-  const token = store.get("rks_auth_session_v1", null)?.access_token;
+  const token = store.get(SESSION_KEY, null)?.access_token;
   if (!token) return { submissions: [] };
 
   const user = currentUser();
@@ -149,12 +191,13 @@ export async function renderDashboard(mount) {
     return;
   }
 
-  // Check author role
-  const isAuthor = await hasAuthorRole();
-  if (!isAuthor) {
+  // Check dashboard role (author, moderator or admin)
+  const role = await getUserRole();
+  if (!role || !DASHBOARD_ROLES.includes(role)) {
     mount.append(renderAccessDenied(user));
     return;
   }
+  const canModerate = MODERATOR_ROLES.includes(role);
 
   // Render dashboard
   mount.append(
@@ -162,7 +205,7 @@ export async function renderDashboard(mount) {
       el("div", { class: "dashboard-header-inner" }, [
         el("h1", { class: "dashboard-title", text: "Investigator Dashboard" }),
         el("div", { class: "dashboard-user" }, [
-          el("span", { class: "user-badge", text: "Author" }),
+          el("span", { class: "user-badge", text: role.charAt(0).toUpperCase() + role.slice(1) }),
           el("span", { text: user.email || "Investigator" }),
           el("button", { class: "btn-ghost", type: "button", onclick: () => signOut(), text: "Sign out" }),
         ]),
@@ -175,6 +218,9 @@ export async function renderDashboard(mount) {
         el("button", { class: "tab-btn", "data-tab": "approved", text: "Approved" }),
         el("button", { class: "tab-btn", "data-tab": "rejected", text: "Rejected" }),
         el("button", { class: "tab-btn", "data-tab": "draft", text: "Local drafts" }),
+        ...(canModerate
+          ? [el("button", { class: "tab-btn", "data-tab": "moderation", text: "Moderation" })]
+          : []),
       ]),
       el("div", { id: "dashboardList", class: "dashboard-list" }, [
         el("div", { class: "loading" }, [el("span", { text: "Loading case files..." })]),
@@ -186,12 +232,16 @@ export async function renderDashboard(mount) {
   );
 
   // Wire up tabs
+  const renderActiveTab = () => {
+    if (state.activeTab === "moderation") renderModerationTab(mount);
+    else renderSubmissionsList(mount);
+  };
   $$(".tab-btn", mount).forEach((btn) => {
     btn.addEventListener("click", () => {
       $$(".tab-btn", mount).forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       state.activeTab = btn.dataset.tab;
-      renderSubmissionsList(mount);
+      renderActiveTab();
     });
   });
 
@@ -202,7 +252,14 @@ export async function renderDashboard(mount) {
   await loadDashboardData();
   renderSubmissionsList(mount);
 
-  // Listen for auth changes
+  // Listen for auth changes - register once, not on every dashboard render.
+  wireAuthRedirect();
+}
+
+let authRedirectWired = false;
+function wireAuthRedirect() {
+  if (authRedirectWired) return;
+  authRedirectWired = true;
   onAuthChange((u) => {
     if (!u) {
       window.location.href = "/login";
@@ -226,7 +283,7 @@ function renderAccessDenied(user) {
   return el("div", { class: "dashboard-empty" }, [
     el("div", { class: "empty-icon", "aria-hidden": "true", text: "🚫" }),
     el("h2", { text: "Author access required" }),
-    el("p", { text: `Signed in as ${escapeHtml(user.email || "Investigator")}, but this account does not have author privileges.` }),
+    el("p", { text: `Signed in as ${user.email || "Investigator"}, but this account does not have author privileges.` }),
     el("p", { style: "color:var(--text-muted);font-size:0.9rem;margin-top:1rem", text: "Contact an archive administrator to request author access." }),
     el("div", { class: "empty-actions" }, [
       el("button", { class: "btn-ghost", type: "button", onclick: () => signOut(), text: "Sign out" }),
@@ -315,6 +372,108 @@ function renderDashboardCard(sub) {
 }
 
 /* ------------------------------------------------------------------ *
+ * Moderation queue (moderator / admin role only)
+ * ------------------------------------------------------------------ */
+
+async function loadPendingSubmissions() {
+  const token = store.get(SESSION_KEY, null)?.access_token;
+  if (!token) return [];
+  try {
+    const data = await rest("submissions", {
+      query: { status: "eq.pending", select: "*", order: "created_at.asc" },
+      token,
+    });
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+async function renderModerationTab(mount) {
+  const list = $("#dashboardList", mount);
+  if (!list) return;
+  list.textContent = "";
+  list.append(
+    el("div", { class: "loading" }, [el("span", { text: "Loading pending submissions..." })])
+  );
+
+  const pending = await loadPendingSubmissions();
+  list.textContent = "";
+
+  if (!pending.length) {
+    list.append(
+      el("div", { class: "empty-state" }, [
+        el("div", { class: "empty-title", text: "Queue is clear" }),
+        el("p", { class: "empty-text", text: "No submissions are waiting for review." }),
+      ])
+    );
+    return;
+  }
+
+  const grid = el("div", { class: "dashboard-grid" });
+  pending.forEach((sub) => grid.append(renderModerationCard(sub, mount)));
+  list.append(grid);
+}
+
+function renderModerationCard(sub, mount) {
+  const card = el("article", { class: "dashboard-card status-pending" }, [
+    el("div", { class: "card-header" }, [
+      el("h3", { class: "card-title", text: sub.title }),
+      el("span", { class: "badge badge-pending", text: "Pending" }),
+    ]),
+    el("div", { class: "card-meta" }, [
+      el("span", { text: `Section: ${sub.category || "unsolved"}` }),
+      el("span", { text: `Filed: ${formatDate(sub.created_at)}` }),
+      el("span", { text: `By: ${sub.author_name || sub.author_email || "anonymous"}` }),
+    ]),
+    el("p", { class: "card-excerpt", text: String(sub.content || "").slice(0, 200) + "..." }),
+    el("div", { class: "card-actions" }, [
+      el("a", { class: "btn-outline btn-sm", href: `/user-article/${sub.id}`, text: "View" }),
+      el("button", { class: "btn-primary btn-sm", type: "button", "data-approve": sub.id, text: "Approve" }),
+      el("button", { class: "btn-ghost btn-sm", type: "button", "data-reject": sub.id, text: "Reject" }),
+      el("button", { class: "btn-danger btn-sm", type: "button", "data-mod-delete": sub.id, text: "Delete" }),
+    ]),
+  ]);
+
+  card.querySelector("[data-approve]")?.addEventListener("click", () =>
+    moderateSubmission(sub.id, "approved", mount)
+  );
+  card.querySelector("[data-reject]")?.addEventListener("click", () =>
+    moderateSubmission(sub.id, "rejected", mount)
+  );
+  card.querySelector("[data-mod-delete]")?.addEventListener("click", () =>
+    moderateSubmission(sub.id, "deleted", mount)
+  );
+
+  return card;
+}
+
+async function moderateSubmission(id, status, mount) {
+  const action =
+    status === "approved" ? "Approve" : status === "rejected" ? "Reject" : "Permanently delete";
+  if (!confirm(`${action} this submission?`)) return;
+
+  const token = store.get(SESSION_KEY, null)?.access_token;
+  if (!token) return;
+
+  try {
+    if (status === "deleted") {
+      await rest("submissions", { method: "DELETE", token, query: { id: `eq.${id}` } });
+    } else {
+      await rest("submissions", {
+        method: "PATCH",
+        token,
+        query: { id: `eq.${id}` },
+        body: { status, updated_at: new Date().toISOString() },
+      });
+    }
+    await renderModerationTab(mount);
+  } catch (err) {
+    alert(`Moderation failed: ${err.message}`);
+  }
+}
+
+/* ------------------------------------------------------------------ *
  * Submission modal (create/edit)
  * ------------------------------------------------------------------ */
 
@@ -331,7 +490,7 @@ function openSubmissionModal(mount, existing = null) {
     el("div", { class: "modal-panel modal-lg" }, [
       el("header", { class: "modal-header" }, [
         el("h2", { id: "submitModalTitle", text: isEdit ? (isLocal ? "Edit local draft" : "Edit submission") : "File new case" }),
-        el("button", { class: "modal-close", type: "button", "aria-label": "Close", onclick: () => closeSubmissionModal(null), "aria-hidden": "true", text: "✕" }),
+        el("button", { class: "modal-close", type: "button", "aria-label": "Close", onclick: () => closeSubmissionModal(null), text: "✕" }),
       ]),
       el("form", { id: "dashboardSubmitForm", class: "modal-form" }, [
         el("div", { class: "form-field" }, [
@@ -403,7 +562,7 @@ function openSubmissionModal(mount, existing = null) {
       }
     } catch (err) {
       message.className = "form-message error";
-      message.textContent = escapeHtml(err.message || "Failed to save.");
+      message.textContent = err.message || "Failed to save.";
       message.hidden = false;
     } finally {
       submitBtn.disabled = false;
@@ -461,7 +620,7 @@ function updateLocalDraft(id, data) {
 
 async function updateRemoteSubmission(id, data) {
   if (!SUPABASE_CONFIGURED) throw new Error("Not configured");
-  const token = store.get("rks_auth_session_v1", null)?.access_token;
+  const token = store.get(SESSION_KEY, null)?.access_token;
   if (!token) throw new Error("Not signed in");
 
   await rest(`submissions`, {
@@ -479,7 +638,7 @@ async function updateRemoteSubmission(id, data) {
 async function withdrawSubmission(id, cardEl) {
   if (!confirm("Withdraw this submission? It will be removed from the review queue.")) return;
   try {
-    const token = store.get("rks_auth_session_v1", null)?.access_token;
+    const token = store.get(SESSION_KEY, null)?.access_token;
     await rest(`submissions`, {
       method: "DELETE",
       token,
@@ -704,25 +863,15 @@ export function renderLoginPage(mount) {
 
     try {
       if (mode === "reset") {
-        await fetch(`${SUPABASE_URL}/auth/v1/recover`, {
-          method: "POST",
-          headers: { apikey: SUPABASE_ANON_KEY, "content-type": "application/json" },
-          body: JSON.stringify({ email }),
-        });
+        await requestPasswordReset(email);
         message.className = "form-message success";
         message.textContent = "If that address has an account, a reset link is on its way.";
         message.hidden = false;
         setMode("signin");
       } else if (mode === "signup") {
-        const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
-          method: "POST",
-          headers: { apikey: SUPABASE_ANON_KEY, "content-type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error_description || data?.msg || "Signup failed");
+        const data = await signUp(email, password);
         message.className = "form-message success";
-        if (data?.session) {
+        if (data?.access_token || data?.session) {
           message.textContent = "Account created. Redirecting...";
           setTimeout(() => (window.location.href = "/dashboard"), 900);
         } else {
@@ -731,21 +880,12 @@ export function renderLoginPage(mount) {
         }
         message.hidden = false;
       } else {
-        const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-          method: "POST",
-          headers: { apikey: SUPABASE_ANON_KEY, "content-type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error_description || data?.msg || "Sign in failed");
-        // Save session
-        const { access_token, refresh_token, user, expires_in } = data;
-        store.set("rks_auth_session_v1", { access_token, refresh_token, user, expires_at: Date.now() + expires_in * 1000 });
+        await signIn(email, password);
         window.location.href = "/dashboard";
       }
     } catch (err) {
       message.className = "form-message error";
-      message.textContent = escapeHtml(err.message);
+      message.textContent = err.message;
       message.hidden = false;
     } finally {
       submitBtn.disabled = false;

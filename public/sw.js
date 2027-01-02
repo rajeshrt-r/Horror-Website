@@ -8,7 +8,7 @@
      - Everything else                  : network first.
    ============================================================ */
 
-const VERSION = "v5";
+const VERSION = "v9";
 const CACHE_NAME = `rks-mystery-world-${VERSION}`;
 
 const SHELL = [
@@ -26,6 +26,7 @@ const SHELL = [
   "/assets/icons/icon-512.png",
   "/assets/social/og-cover.png",
   "/js/app.js",
+  "/js/theme-boot.js",
   "/js/config.js",
   "/js/utils.js",
   "/js/articles.js",
@@ -34,6 +35,8 @@ const SHELL = [
   "/js/auth.js",
   "/js/submissions.js",
   "/js/effects.js",
+  "/js/theme.js",
+  "/js/dashboard.js",
 ];
 
 self.addEventListener("install", (event) => {
@@ -82,11 +85,32 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy));
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy));
+          }
           return response;
         })
         .catch(() => caches.match("/index.html").then((cached) => cached || caches.match("/")))
+    );
+    return;
+  }
+
+  // Case-file data must stay fresh: network first, cache only as an
+  // offline fallback. articles.json and the Markdown bodies change when
+  // the archive is edited, so a cache-first strategy would serve stale
+  // content indefinitely.
+  if (url.pathname.startsWith("/data/")) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === "basic") {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
     );
     return;
   }

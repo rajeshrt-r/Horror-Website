@@ -18,7 +18,7 @@
  */
 export const AI_MODEL = "claude-sonnet-5";
 
-/** Endpoint of the serverless backend (same path on Vercel, Netlify & Cloudflare). */
+/** Endpoint of the serverless backend (served by the Netlify function). */
 export const API_ENDPOINT = "/api/chat";
 
 /** Maximum number of messages a visitor may send per day (client-side courtesy). */
@@ -49,7 +49,9 @@ export const SITE = {
   tagline: "Where Every Mystery Has a Story",
   description:
     "RKS Mystery World is a digital archive of unsolved mysteries, paranormal encounters, strange phenomena, forgotten legends and dark history.",
-  url: "https://rksmysteryworld.example.com", // <- change to your real domain
+  // Leave empty to derive canonical/OG/share URLs from the current origin
+  // at runtime. Set this to your real domain for best SEO results.
+  url: "",
   locale: "en_IN",
   founded: "2024",
   location: "Chennai, India",
@@ -57,6 +59,15 @@ export const SITE = {
     twitter: "@rksmysteryworld",
   },
 };
+
+/**
+ * Absolute base URL for canonical / OG / share links.
+ * Uses SITE.url when configured, otherwise the current origin so the
+ * site works correctly on any domain it is deployed to.
+ */
+export function siteBase() {
+  return SITE.url || window.location.origin;
+}
 
 /* ------------------------------------------------------------------ *
  * Community submissions storage key (local draft fallback only)

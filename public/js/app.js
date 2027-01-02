@@ -9,8 +9,10 @@ import {
   getSections,
   initSearchBox,
   renderArticleCard,
+  articlePath,
+  statusMeta,
 } from "./articles.js";
-import { initRouter, registerCommunityRenderer } from "./router.js";
+import { initRouter, registerCommunityRenderer, navigate } from "./router.js";
 import { initChatbot } from "./chatbot.js";
 import { initAuth, initAuthUI } from "./auth.js";
 import { initSubmissionForm, renderCommunityArticle } from "./submissions.js";
@@ -33,9 +35,12 @@ function initMobileMenu() {
   const setOpen = (open) => {
     menu.classList.toggle("open", open);
     overlay?.classList.toggle("open", open);
+    menu.setAttribute("aria-hidden", open ? "false" : "true");
     document.body.style.overflow = open ? "hidden" : "";
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    close?.focus();
+    // move focus into the menu when opening, back to the toggle when closing
+    if (open) close?.focus();
+    else toggle.focus();
   };
 
   toggle.addEventListener("click", () => setOpen(!menu.classList.contains("open")));
@@ -43,6 +48,27 @@ function initMobileMenu() {
   overlay?.addEventListener("click", () => setOpen(false));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && menu.classList.contains("open")) setOpen(false);
+  });
+}
+
+/* ------------------------------------------------------------------ *
+ * Mobile menu search
+ *
+ * The header search box only renders on very wide screens (xl and up),
+ * so the drawer carries a simple field of its own. Enter takes the
+ * visitor to the case-file index with their query applied.
+ * ------------------------------------------------------------------ */
+
+function initMobileSearch() {
+  const input = $("#mobileSearchInput");
+  if (!input) return;
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q) return;
+    navigate(`/articles?q=${encodeURIComponent(q)}`);
   });
 }
 
@@ -117,6 +143,29 @@ function renderHomeGrid() {
 
   host.textContent = "";
   host.append(grid);
+
+  updateHeroFeature(latest[0]);
+}
+
+/** Keep the hero "Latest record" card in sync with the newest case file. */
+function updateHeroFeature(article) {
+  const card = $(".hero-feature .feature-card");
+  if (!card || !article) return;
+
+  card.setAttribute("href", articlePath(article));
+
+  const metaSpans = $$(".feature-meta span", card);
+  if (metaSpans[0]) {
+    metaSpans[0].textContent =
+      article.caseRef || `Case File #${String(article.caseNumber || 0).padStart(3, "0")}`;
+  }
+  if (metaSpans[1]) metaSpans[1].textContent = statusMeta(article.status).label;
+
+  const title = card.querySelector("h2");
+  if (title) title.textContent = article.title;
+
+  const summary = card.querySelector("p");
+  if (summary) summary.textContent = article.summary;
 }
 
 /* ------------------------------------------------------------------ *
@@ -192,6 +241,7 @@ async function boot() {
   renderYear();
 
   initMobileMenu();
+  initMobileSearch();
   initScrollChrome();
   initContentWarning();
   initEffects();

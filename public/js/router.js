@@ -17,7 +17,7 @@
  * paths above so old bookmarks and search results keep working.
  */
 
-import { $, $$, el, escapeHtml } from "./utils.js";
+import { $, $$, el } from "./utils.js";
 import { LEGACY_HASH_ROUTES } from "./config.js";
 import {
   loadIndex,
@@ -33,7 +33,6 @@ import {
 } from "./articles.js";
 import { renderCommunityList } from "./submissions.js";
 import { renderDashboard, renderLoginPage } from "./dashboard.js";
-import { handleOAuthCallback } from "./auth.js";
 
 /**
  * `view` matches the `data-route` attribute of a <section> in index.html.
@@ -150,7 +149,7 @@ async function handleAuthCallback(mount) {
         el("div", { class: "auth-callback-inner" }, [
           el("div", { class: "auth-callback-icon", "aria-hidden": "true", text: "✓" }),
           el("h2", { text: "Welcome Back" }),
-          el("p", { text: `Signed in as ${escapeHtml(user.email || "Investigator")}` }),
+          el("p", { text: `Signed in as ${user.email || "Investigator"}` }),
           el("p", { text: "Redirecting to dashboard..." }),
         ]),
       ])
@@ -161,7 +160,11 @@ async function handleAuthCallback(mount) {
     }, 1500);
     
   } catch (err) {
-    console.error("[auth] OAuth callback failed:", err);
+    // AUTH_NOT_CONFIGURED is an expected state on deployments without
+    // Supabase - the error UI below explains it, so don't spam the console.
+    if (err?.message !== "AUTH_NOT_CONFIGURED") {
+      console.error("[auth] OAuth callback failed:", err);
+    }
     
     // Error state
     mount.innerHTML = "";
@@ -170,7 +173,7 @@ async function handleAuthCallback(mount) {
         el("div", { class: "auth-callback-inner" }, [
           el("div", { class: "auth-callback-icon", "aria-hidden": "true", text: "✕" }),
           el("h2", { text: "Sign In Failed" }),
-          el("p", { text: escapeHtml(err.message || "An error occurred during sign in.") }),
+          el("p", { text: err.message || "An error occurred during sign in." }),
           el("div", { class: "auth-callback-actions" }, [
             el("a", { class: "btn-primary", href: "/login", text: "Try Again" }),
             el("a", { class: "btn-outline", href: "/", text: "Return Home" }),
@@ -281,18 +284,23 @@ export function navigate(path, { replace = false, scroll = true } = {}) {
 
 export async function render(path, { scroll = true } = {}) {
   const clean = normalise(path);
-  currentPath = clean;
+  // `clean` can carry a query string (e.g. /articles?q=signal) or a hash.
+  // Routing must match on the pathname only - the query is read later
+  // from window.location.search by the view itself.
+  const routePath = clean.split(/[?#]/)[0] || "/";
+  currentPath = routePath;
 
-  const { route, params } = matchRoute(clean);
+  const { route, params } = matchRoute(routePath);
   const view = route.view;
 
   showSection(view);
-  setActiveNav(clean);
+  setActiveNav(routePath);
 
   // close the mobile menu if it is open
   const mobileMenu = $("#mobileMenu");
   if (mobileMenu && mobileMenu.classList.contains("open")) {
     mobileMenu.classList.remove("open");
+    mobileMenu.setAttribute("aria-hidden", "true");
     $("#overlay")?.classList.remove("open");
     document.body.style.overflow = "";
     $("#menuToggle")?.setAttribute("aria-expanded", "false");
@@ -423,9 +431,13 @@ export async function initRouter() {
     const hash = window.location.hash;
     if (!hash || hash.length < 2) return;
     const path = hashToPath(hash);
-    if (path === window.location.pathname) return;
+    const current = window.location.pathname;
+    // Always strip the legacy hash from the URL; only re-render when the
+    // mapped path actually differs from the current one.
     window.history.replaceState({}, "", path);
-    render(path, { scroll: false });
+    if (path !== current) {
+      render(path, { scroll: false });
+    }
   });
 
   // Initial route: a legacy hash wins (old bookmarks), otherwise the clean path.

@@ -153,6 +153,11 @@ export function initTypewriter() {
   firstPara.classList.add('typewriter');
   let i = 0;
   const interval = setInterval(() => {
+    // Stop if the node was removed by a route change mid-animation.
+    if (!firstPara.isConnected) {
+      clearInterval(interval);
+      return;
+    }
     if (i < text.length) {
       firstPara.textContent += text[i];
       i++;
@@ -200,10 +205,6 @@ export function initEffects() {
   });
 
   if (state.enabled) startEffects();
-
-  // New horror atmosphere effects
-  initHeroVignette();
-  initFlicker();
 
   // New horror atmosphere effects
   initHeroVignette();

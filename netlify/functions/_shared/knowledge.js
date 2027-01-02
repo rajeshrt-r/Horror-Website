@@ -142,6 +142,8 @@ export const STATUS_MEANING = {
     "Unsolved - the case has no confirmed explanation. The archive keeps it open because credible leads remain.",
   debunked:
     "Debunked - the popular explanation was checked and does not hold up, or the phenomenon was traced to ordinary causes. The legend may still be alive locally.",
+  fictional:
+    "Fictional - the case file is an invented story written for the archive. It is not a real documented event; the people, places and records do not exist.",
 };
 
 export const DISCLAIMER =

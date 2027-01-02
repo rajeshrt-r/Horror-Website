@@ -1,11 +1,8 @@
 # dependencies
 node_modules/
 
-# build output is committed so the site can be deployed as-is;
-# the Tailwind sources in src/ must stay tracked so it can be rebuilt.
-
-# generated deploy folder
-dist/
+# public/ is the deploy root and IS committed - Netlify publishes it directly.
+# src/ (Tailwind sources) must stay tracked so css can be rebuilt.
 
 # pristine original site: kept locally as an audit reference only.
 # It contains the old phone numbers, so it must never be committed or deployed.
